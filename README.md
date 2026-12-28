@@ -43,13 +43,21 @@ The app needs to live at a web address so Chrome can install it. GitHub Pages do
 
 ## How the progression works (double progression)
 
-Each exercise has a rep range, e.g. 3 × 6–10.
+Each exercise has one rep range, e.g. 3 × 6–10, and each set has its own weight, e.g. 40 / 60 / 80 kg.
+The **heaviest set** decides what happens next session, and all working sets move together:
 
-- **Every set hits the top of the range** → next session the weight goes up by the smallest jump
-  (barbell 1.25 kg; dumbbells, machines and cables 2.5 kg). Reps reset to the bottom of the range.
-- **Within the range** → same weight next time. The app sets each set's target to one more rep than last time.
-- **Any set below the bottom of the range** → same weight, try again.
-  If it happens **two sessions in a row**, the app deloads by 10% (rounded down to your smallest jump).
+- **Heaviest set hits the top of the range** → every working set goes up by the smallest jump
+  (barbell 1.25 kg; dumbbells, machines and cables 2.5 kg).
+- **Within the range** → same weights next time, aiming for one more rep.
+- **Below the bottom of the range** → same weights, try again.
+  If it happens **two sessions in a row**, every working set deloads by 10% (rounded down to your smallest jump).
+
+If several sets share the heaviest weight (e.g. 60 / 60 / 60), all of them must hit the top of the range.
+
+**Warm-ups:** tap a set's number to switch it to a warm-up (W), or tap **+ Warm-up**. Warm-ups are logged but
+don't count towards progression, personal bests, weekly sets or volume, and their weight never changes by itself.
+
+**Stats** track the heaviest working set of each session.
 
 Tip: when logging, tapping ✓ on an empty set records the "aim" number. Type the real reps first if you got fewer.
 
@@ -62,6 +70,6 @@ Clearing Chrome's site data, or uninstalling the app, deletes your history. Keep
 
 ## Updating the app later
 
-1. In `sw.js`, change `overload-v1.0.0` to a new number (e.g. `overload-v1.0.1`).
+1. In `sw.js`, change the version, e.g. `overload-v1.2.0`, to a new number (e.g. `overload-v1.2.1`).
 2. Upload the changed files to the repo (same **Add file → Upload files** page) and commit.
 3. Open the app on your phone, close it, and open it again to get the new version. Your data is unaffected.

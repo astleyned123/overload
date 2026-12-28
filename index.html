@@ -68,12 +68,16 @@ label.field>span{display:block;font-size:13px;color:var(--muted);margin-bottom:4
 .lastline{font-size:13px;color:var(--muted);margin-top:8px}
 .lastline b{color:var(--text);font-weight:600}
 .note-prev{font-size:13px;color:var(--muted);font-style:italic;margin-top:2px}
-.wrow{display:grid;grid-template-columns:48px 1fr auto 48px;gap:8px;align-items:center;margin-top:12px}
-.wrow .btn{padding:0;height:46px;font-size:22px}
-.wrow .unit{color:var(--muted);font-size:14px}
 input.num{text-align:center;font-size:19px;font-weight:700;padding:9px 4px;height:46px}
-.setrow{display:grid;grid-template-columns:26px 1fr 66px 54px;gap:8px;align-items:center;margin-top:8px}
-.setrow .n{color:var(--muted);font-weight:700;text-align:center}
+.setrow{display:grid;grid-template-columns:36px 1fr 1fr 40px 50px;gap:6px;align-items:center;margin-top:8px}
+.setrow .n{height:46px;padding:0;font:inherit;color:var(--muted);font-weight:700;text-align:center;background:none;border:1px dashed var(--line);border-radius:10px;cursor:pointer}
+.setrow.warm .n{color:var(--warn);border-color:rgba(255,180,84,.5)}
+.setrow.warm input{color:var(--muted)}
+.sethead{font-size:12px;color:var(--muted);text-align:center;margin-top:12px}
+.setrow.sethead+.setrow{margin-top:4px}
+.allsets{margin-top:12px}.allsets .btn{min-width:84px}
+.plan{display:grid;grid-template-columns:repeat(auto-fill,minmax(72px,1fr));gap:8px;margin-bottom:10px}
+.plan label span{display:block;font-size:12px;color:var(--muted);text-align:center;margin-bottom:2px}
 .setrow .hint{font-size:12px;color:var(--muted);text-align:center;line-height:1.15}
 .tick{height:46px;border-radius:10px;border:1px solid var(--line);background:var(--surface2);color:var(--muted);font-size:20px;font-weight:700}
 .setrow.done .tick{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
@@ -138,7 +142,7 @@ details.hist summary::-webkit-details-marker{display:none}
    Overload — progressive overload tracker (double progression)
    All data is stored on this device (localStorage).
    ============================================================ */
-const APP_VERSION = '1.1.0';
+const APP_VERSION = '1.2.0';
 const KEY = 'overload.v1';
 const DAY = 864e5;
 
@@ -298,6 +302,10 @@ function migrate(s){
   for(const k of ['custom','hiddenLib','sessions']) if(!Array.isArray(s[k])) s[k]=[];
   if(!s.progress||typeof s.progress!=='object') s.progress={};
   if(s.active===undefined) s.active=null;
+  // v1.2: weights moved from the exercise to each set
+  if(s.active) for(const e of s.active.entries||[]) if(e.weight!==undefined){
+    e.sets.forEach(x=>{if(x.w===undefined)x.w=e.weight;}); delete e.weight;
+  }
   s.version=1;
   return s;
 }
@@ -317,6 +325,35 @@ function allEx(){return [...LIB,...state.custom];}
 function defInc(exId){const v=state.settings.increments[getEx(exId).equipment];return v>0?+v:2.5;}
 function itemInc(it){return (it.inc!=null&&it.inc!==''&&+it.inc>0)?+it.inc:defInc(it.exId);}
 
+/* ---------- Per-set weights ----------
+   Saved entry:  sets = reps of the working sets, weights = kg for each of those sets,
+                 weight = heaviest working set (used for stats), warm = [{w,r}] warm-ups.
+                 Entries saved before v1.2 have no weights list: every set used `weight`.
+   progress.plan = [{w,warm}] set weights for next session, progress.weight = heaviest of them. */
+function setW(e){return Array.isArray(e.weights)&&e.weights.length===e.sets.length?e.weights.map(Number):e.sets.map(()=>+e.weight);}
+function topReps(e){const ws=setW(e),m=Math.max(...ws);return Math.max(...e.sets.filter((r,i)=>ws[i]===m));}
+function bestE1(e){const ws=setW(e);return Math.max(...e.sets.map((r,i)=>e1rm(ws[i],r)));}
+function fmtSets(e){
+  const ws=setW(e),warm=(e.warm||[]).map(x=>`${fmtW(x.w)}×${x.r}`).join(', ');
+  const main=!e.sets.length?'':ws.every(w=>w===ws[0])?`${fmtW(ws[0])} kg × ${e.sets.join(', ')}`:e.sets.map((r,i)=>`${fmtW(ws[i])}×${r}`).join(', ')+' kg';
+  return main+(warm?`${main?' · ':''}warm-up ${warm}`:'');
+}
+function workW(p){const a=(p.plan||[]).filter(x=>!x.warm&&x.w!=='').map(x=>+x.w);return a.length?a:[+p.weight];}
+function fmtPlan(p){const a=workW(p);return (a.every(w=>w===a[0])?fmtW(a[0]):a.map(fmtW).join(' / '))+' kg';}
+/* Fit a list of working weights to n sets: drop the lightest first, or repeat the last one */
+function fitSets(ws,n){
+  ws=ws.slice();
+  while(ws.length>n) ws.splice(ws.indexOf(Math.min(...ws)),1);
+  while(ws.length<n) ws.push(ws.length?ws[ws.length-1]:'');
+  return ws;
+}
+/* A blank weight copies the set before it (warm-ups copy warm-ups, working sets copy working sets) */
+function effW(e,si){
+  const s=e.sets[si]; if(s.w!=='') return +s.w;
+  for(let i=si-1;i>=0;i--) if(!!e.sets[i].warm===!!s.warm&&e.sets[i].w!=='') return +e.sets[i].w;
+  return '';
+}
+
 /* ---------- History queries ---------- */
 function lastPerf(exId){
   for(let i=state.sessions.length-1;i>=0;i--){const s=state.sessions[i];const e=s.entries.find(x=>x.exId===exId&&x.sets.length);if(e)return {date:s.date,...e};}
@@ -332,11 +369,12 @@ function prScan(){
   for(const s of state.sessions){
     for(const e of s.entries){
       if(!e.sets.length)continue;
-      const w=+e.weight, key=fmtW(w), top=Math.max(...e.sets.map(r=>e1rm(w,r))), mr=Math.max(...e.sets);
+      const w=+e.weight, top=bestE1(e), mr=topReps(e);
       const b=best[e.exId];
       if(b){const t=prTypes(b,w,top,mr);if(t.length)ev.push({date:s.date,exId:e.exId,w,reps:mr,e1:top,types:t});}
       const nb=b||{mw:0,me:0,repsAt:{}};
-      nb.mw=Math.max(nb.mw,w);nb.me=Math.max(nb.me,top);nb.repsAt[key]=Math.max(nb.repsAt[key]||0,mr);
+      nb.mw=Math.max(nb.mw,w);nb.me=Math.max(nb.me,top);
+      setW(e).forEach((sw,i)=>{const k=fmtW(sw);nb.repsAt[k]=Math.max(nb.repsAt[k]||0,e.sets[i]);});
       best[e.exId]=nb;
     }
   }
@@ -355,16 +393,22 @@ function makeEntry(exId,item){
   const ex=getEx(exId),p=state.progress[exId],last=lastPerf(exId);
   const repMin=item?+item.repMin:ex.repMin, repMax=item?+item.repMax:ex.repMax, n=item?+item.sets:3;
   const inc=item?itemInc(item):defInc(exId);
-  const weight=p?p.weight:(last?last.weight:'');
-  // Target reps: after a weight change start at the bottom of the range, otherwise try to beat last time by a rep
-  const fresh=!last||+last.weight!==+weight||(p&&(p.change==='up'||p.change==='deload'));
-  const sets=[];
-  for(let k=0;k<n;k++){
+  const plan=p&&p.plan||[];
+  const lastWs=last?setW(last):[];
+  const ws=fitSets(p?workW(p):lastWs,n), top=Math.max(...ws.map(Number));
+  const lastWarm=last&&last.warm||[];
+  const sets=plan.filter(x=>x.warm).map((x,k)=>({w:x.w,reps:'',target:lastWarm[k]?lastWarm[k].r:repMax,done:false,warm:true}));
+  ws.forEach((w,k)=>{
+    // Same weight as last time: beat it by a rep. New weight: heaviest sets restart at the bottom of the range, lighter sets repeat last reps.
     let t=repMin;
-    if(!fresh){const lr=last.sets[k]??last.sets[last.sets.length-1];if(lr!=null)t=lr<repMin?repMin:Math.min(repMax,lr+1);}
-    sets.push({reps:'',target:t,done:false});
-  }
-  return {id:uid(),exId,repMin,repMax,inc,weight,sets,note:'',oneOff:!item};
+    if(last&&w!==''){
+      const i=lastWs[k]===w?k:lastWs.indexOf(w);
+      if(i>=0) t=last.sets[i]<repMin?repMin:Math.min(repMax,last.sets[i]+1);
+      else if(w<top&&last.sets[k]!=null) t=Math.min(repMax,Math.max(repMin,last.sets[k]));
+    }
+    sets.push({w,reps:'',target:t,done:false,warm:false});
+  });
+  return {id:uid(),exId,itemId:item?item.id:null,repMin,repMax,inc,sets,note:'',oneOff:!item};
 }
 function startSession(i){
   const d=state.program.days[i];
@@ -372,38 +416,46 @@ function startSession(i){
     entries:d.items.filter(x=>!x.hidden).map(it=>makeEntry(it.exId,it))};
   save();
 }
-/* Double-progression engine — returns next working weight + status */
-function progressStep(w,reps,nSets,repMin,repMax,inc,prev,deloadPct){
-  const allSets=reps.length>=nSets;
-  const sameW=prev&&+prev.weight===w;
-  if(allSets&&reps.every(r=>r>=repMax)) return {weight:r3(w+inc),fails:0,change:'up'};
-  if(reps.some(r=>r<repMin)){
-    const fails=(sameW?(prev.fails||0):0)+1;
-    if(fails>=2){
-      let next=r3(Math.floor(w*(1-deloadPct/100)/inc)*inc);
-      if(next>=w) next=r3(Math.max(0,w-inc));
-      return {weight:next,fails:0,change:'deload'};
-    }
-    return {weight:w,fails,change:'miss'};
+/* Double-progression engine — the heaviest working set decides, then every working set moves together.
+   If several sets share the heaviest weight, all of them have to reach the top of the range.
+   sets = every set in the exercise: {w,warm,done,reps}. Warm-ups are ignored and never change. */
+function progressStep(sets,repMin,repMax,inc,prev,deloadPct){
+  const work=sets.filter(s=>!s.warm&&s.w!=='');
+  const top=Math.max(...work.map(s=>s.w)), heavy=work.filter(s=>s.w===top), did=heavy.filter(s=>s.done);
+  const prevFails=prev&&+prev.weight===top?(prev.fails||0):0;
+  const down=w=>{const n=r3(Math.floor(w*(1-deloadPct/100)/inc)*inc);return n>=w?r3(Math.max(0,w-inc)):n;};
+  let move=w=>w, change='hold', fails=0;
+  if(!did.length) fails=prevFails;                       // heaviest set skipped: nothing to judge
+  else if(did.some(s=>s.reps<repMin)){
+    if(prevFails+1>=2){move=down;change='deload';}
+    else{fails=prevFails+1;change='miss';}
   }
-  return {weight:w,fails:0,change:'hold'};
+  else if(did.length===heavy.length&&did.every(s=>s.reps>=repMax)){move=w=>r3(w+inc);change='up';}
+  const plan=sets.filter(s=>s.w!=='').map(s=>({w:s.warm?s.w:move(s.w),warm:!!s.warm}));
+  return {weight:move(top),fails,change,plan,delta:r3(move(top)-top)};
 }
 function finishSession(){
   const a=state.active;
   const logged=a.entries.filter(e=>e.sets.some(s=>s.done&&s.reps!==''));
-  for(const e of logged) if(e.weight===''||isNaN(+e.weight)){toast(`Enter a weight for ${getEx(e.exId).name}`);return;}
+  for(const e of logged) for(let i=0;i<e.sets.length;i++) if(e.sets[i].done&&e.sets[i].reps!==''&&effW(e,i)===''){toast(`Enter a weight for ${getEx(e.exId).name}, set ${i+1}`);return;}
   if(!logged.length){if(confirm('No sets ticked off. Discard this workout?')){state.active=null;saveNow();render();}return;}
   const {best}=prScan();
   const saved={id:a.id,date:a.start,end:Date.now(),dayId:a.dayId,dayName:a.dayName,muscles:a.muscles,note:(a.note||'').trim(),entries:[]};
   const results=[];
   for(const e of logged){
-    const w=+e.weight, reps=e.sets.filter(s=>s.done&&s.reps!=='').map(s=>+s.reps);
-    const step=progressStep(w,reps,e.sets.length,e.repMin,e.repMax,+e.inc||2.5,state.progress[e.exId],+state.settings.deloadPct||10);
-    state.progress[e.exId]={...step,delta:r3(step.weight-w),updated:Date.now()};
+    const all=e.sets.map((s,i)=>({w:effW(e,i),warm:!!s.warm,done:s.done&&s.reps!=='',reps:+s.reps}));
+    const work=all.filter(s=>s.done&&!s.warm), warm=all.filter(s=>s.done&&s.warm).map(s=>({w:s.w,r:s.reps}));
+    const ent={exId:e.exId,weight:work.length?Math.max(...work.map(s=>s.w)):0,repMin:e.repMin,repMax:e.repMax,sets:work.map(s=>s.reps),weights:work.map(s=>s.w),note:(e.note||'').trim()};
+    if(warm.length) ent.warm=warm;
+    saved.entries.push(ent);
+    if(!work.length){results.push({e:ent,change:'warm',prs:[]});continue;}
+    const step=progressStep(all,e.repMin,e.repMax,+e.inc||2.5,state.progress[e.exId],+state.settings.deloadPct||10);
+    state.progress[e.exId]={...step,updated:Date.now()};
+    // Sets added, removed or turned into warm-ups carry over to the program
+    const item=e.itemId&&state.program.days.flatMap(d=>d.items).find(x=>x.id===e.itemId);
+    if(item) item.sets=all.filter(s=>!s.warm).length;
     const b=best[e.exId];
-    const prs=b?prTypes(b,w,Math.max(...reps.map(r=>e1rm(w,r))),Math.max(...reps)):[];
-    saved.entries.push({exId:e.exId,weight:w,repMin:e.repMin,repMax:e.repMax,sets:reps,note:(e.note||'').trim()});
-    results.push({exId:e.exId,w,reps,...step,prs});
+    results.push({e:ent,...step,prs:b?prTypes(b,ent.weight,bestE1(ent),topReps(ent)):[]});
   }
   state.sessions.push(saved);
   const days=state.program.days, idx=days.findIndex(d=>d.id===a.dayId);
@@ -412,14 +464,15 @@ function finishSession(){
   showSummary(results,saved);
 }
 function showSummary(res,s){
-  const sets=res.reduce((n,r)=>n+r.reps.length,0), mins=Math.max(1,Math.round((s.end-s.date)/60000));
+  const sets=res.reduce((n,r)=>n+r.e.sets.length,0), mins=Math.max(1,Math.round((s.end-s.date)/60000));
   const rows=res.map(r=>{
     let out;
-    if(r.change==='up') out=`<span class="upc">↑ ${fmtW(r.weight)} kg next</span>`;
-    else if(r.change==='deload') out=`<span class="warnc">Deload to ${fmtW(r.weight)} kg</span>`;
-    else if(r.change==='miss') out=`<span class="warnc">Retry ${fmtW(r.weight)} kg</span><div class="small muted">below range</div>`;
-    else out=`<span>${fmtW(r.weight)} kg</span><div class="small muted">add reps</div>`;
-    return `<div class="li"><div class="grow"><b>${esc(getEx(r.exId).name)}</b><div class="small muted">${fmtW(r.w)} kg × ${r.reps.join(', ')}</div>${r.prs.map(p=>`<span class="chip pr">🏆 ${esc(p)}</span>`).join(' ')}</div><div class="small right">${out}</div></div>`;
+    if(r.change==='up') out=`<span class="upc">↑ ${fmtPlan(r)} next</span>`;
+    else if(r.change==='deload') out=`<span class="warnc">Deload to ${fmtPlan(r)}</span>`;
+    else if(r.change==='miss') out=`<span class="warnc">Retry ${fmtPlan(r)}</span><div class="small muted">below range</div>`;
+    else if(r.change==='warm') out=`<span class="muted">Warm-ups only</span>`;
+    else out=`<span>${fmtPlan(r)}</span><div class="small muted">add reps</div>`;
+    return `<div class="li"><div class="grow"><b>${esc(getEx(r.e.exId).name)}</b><div class="small muted">${fmtSets(r.e)}</div>${r.prs.map(p=>`<span class="chip pr">🏆 ${esc(p)}</span>`).join(' ')}</div><div class="small right" style="max-width:46%">${out}</div></div>`;
   }).join('');
   openModal(`<div class="sheet-head"><div><h2>Workout saved</h2><div class="small muted">${esc(s.dayName)} · ${sets} sets · ${mins} min</div></div></div>
     <div class="card" style="padding:4px 14px">${rows}</div>
@@ -463,7 +516,7 @@ function dayCard(d,i,big){
   if(big&&items.length) list=`<div class="preview">`+items.map(it=>{
     const p=state.progress[it.exId];
     const tag=p?(p.change==='up'?' <span class="upc">↑</span>':p.change==='deload'?' <span class="warnc">↓</span>':''):'';
-    return `<div class="row between small"><span class="grow">${esc(getEx(it.exId).name)}</span><span class="muted">${p?fmtW(p.weight)+' kg':'new'}${tag} · ${it.sets}×${it.repMin}–${it.repMax}</span></div>`;
+    return `<div class="row between small"><span class="grow">${esc(getEx(it.exId).name)}</span><span class="muted">${p?fmtPlan(p):'new'}${tag} · ${it.sets}×${it.repMin}–${it.repMax}</span></div>`;
   }).join('')+`</div>`;
   return `<div class="card"><div class="row between"><div class="grow"><div class="dayname">${esc(d.name)}</div>${chipsHtml(d.muscles)}</div>
     <button class="btn ${big?'primary':'sm'}" data-act="start" data-i="${i}">Start</button></div>
@@ -482,13 +535,14 @@ function renderSession(){
   const a=state.active;
   let h=`<div class="card"><div class="row between"><div class="grow"><div class="dayname">${esc(a.dayName)}</div>
     <div class="small muted">Started ${new Date(a.start).toLocaleTimeString('en-AU',{hour:'numeric',minute:'2-digit'})}</div></div>
-    <button class="btn sm ghost danger" data-act="discard">Discard</button></div>${chipsHtml(a.muscles)}</div>`;
+    <button class="btn sm ghost danger" data-act="discard">Discard</button></div>${chipsHtml(a.muscles)}
+    <div class="small muted" style="margin-top:8px">Tap a set number to switch it to a warm-up (W).</div></div>`;
   if(a.muscles.length){
     h+=`<details class="card glance"${a.glanceOpen?' open':''} data-glance><summary>Last time you trained these</summary>`+a.muscles.map(m=>{
       const L=lastMuscleSession(m);
       if(!L) return `<div class="glance-m"><div><b>${esc(m)}</b> <span class="small muted">— no history yet</span></div></div>`;
       return `<div class="glance-m"><div class="row between"><b>${esc(m)}</b><span class="small muted">${fmtDate(L.date)} · ${esc(L.dayName)}</span></div>`+
-        L.entries.map(e=>`<div class="small">${esc(getEx(e.exId).name)} <span class="muted">— ${fmtW(e.weight)} kg × ${e.sets.join(', ')}</span>${e.note?`<div class="note-prev">“${esc(e.note)}”</div>`:''}</div>`).join('')+`</div>`;
+        L.entries.map(e=>`<div class="small">${esc(getEx(e.exId).name)} <span class="muted">— ${fmtSets(e)}</span>${e.note?`<div class="note-prev">“${esc(e.note)}”</div>`:''}</div>`).join('')+`</div>`;
     }).join('')+`</details>`;
   }
   a.entries.forEach((e,ei)=>{h+=entryCard(e,ei);});
@@ -499,25 +553,28 @@ function renderSession(){
   return h;
 }
 function entryCard(e,ei){
-  const ex=getEx(e.exId), last=lastPerf(e.exId), sameW=last&&+last.weight===+e.weight;
-  const doneN=e.sets.filter(s=>s.done).length;
+  const ex=getEx(e.exId), last=lastPerf(e.exId), lastWs=last?setW(last):[];
+  const work=e.sets.filter(s=>!s.warm), doneN=work.filter(s=>s.done).length;
+  let wn=0;
   return `<div class="card ex" id="ent-${ei}">
     <div class="row between"><div class="grow"><div class="exname">${esc(ex.name)}</div>
-      <div class="small muted">${esc(ex.muscle)} · ${e.sets.length} × ${e.repMin}–${e.repMax} reps · ${doneN}/${e.sets.length} done</div></div>${e.oneOff?'<span class="status hold">Extra</span>':statusHtml(e.exId)}</div>
-    ${last?`<div class="lastline">Last ${fmtDate(last.date)}: <b>${fmtW(last.weight)} kg × ${last.sets.join(', ')}</b></div>${last.note?`<div class="note-prev">“${esc(last.note)}”</div>`:''}`
-          :`<div class="lastline">First time — enter a starting weight you can do for ${e.repMin}+ reps.</div>`}
-    <div class="wrow"><button class="btn" data-act="w-dec" data-ei="${ei}" aria-label="Decrease weight">−</button>
-      <input class="num" inputmode="decimal" data-w="${ei}" value="${e.weight===''?'':fmtW(e.weight)}" placeholder="kg">
-      <span class="unit">${ex.equipment==='bodyweight'?'kg added':'kg'}</span>
-      <button class="btn" data-act="w-inc" data-ei="${ei}" aria-label="Increase weight">+</button></div>
+      <div class="small muted">${esc(ex.muscle)} · ${work.length} × ${e.repMin}–${e.repMax} reps · ${doneN}/${work.length} done</div></div>${e.oneOff?'<span class="status hold">Extra</span>':statusHtml(e.exId)}</div>
+    ${last?`<div class="lastline">Last ${fmtDate(last.date)}: <b>${fmtSets(last)}</b></div>${last.note?`<div class="note-prev">“${esc(last.note)}”</div>`:''}`
+          :`<div class="lastline">First time — enter a weight for each set. A blank set copies the one before it.</div>`}
+    <div class="row between allsets"><span class="small muted">All working sets</span><div class="row">
+      <button class="btn sm" data-act="w-dec" data-ei="${ei}" aria-label="Decrease all working sets">− ${fmtW(e.inc)}</button>
+      <button class="btn sm" data-act="w-inc" data-ei="${ei}" aria-label="Increase all working sets">+ ${fmtW(e.inc)}</button></div></div>
+    <div class="setrow sethead"><span>Set</span><span>${ex.equipment==='bodyweight'?'kg added':'kg'}</span><span>Reps</span><span></span><span></span></div>
     ${e.sets.map((s,si)=>{
-      const lr=sameW?last.sets[si]:null;
-      return `<div class="setrow${s.done?' done':''}"><span class="n">${si+1}</span>
-        <input class="num" inputmode="numeric" data-reps="${ei}:${si}" value="${s.reps}" placeholder="${s.target}">
+      const k=s.warm?-1:wn++, w=effW(e,si), lr=k>=0&&lastWs[k]===w?last.sets[k]:null, lbl=s.warm?'W':k+1;
+      return `<div class="setrow${s.done?' done':''}${s.warm?' warm':''}"><button class="n" data-act="warm" data-ei="${ei}" data-si="${si}" aria-label="${s.warm?'Warm-up set, tap to make it a working set':`Set ${lbl}, tap to make it a warm-up`}">${lbl}</button>
+        <input class="num" inputmode="decimal" data-w="${ei}:${si}" value="${s.w===''?'':fmtW(s.w)}" placeholder="${w===''?'kg':fmtW(w)}" aria-label="Weight in kg">
+        <input class="num" inputmode="numeric" data-reps="${ei}:${si}" value="${s.reps}" placeholder="${s.target}" aria-label="Reps">
         <span class="hint">${lr!=null?`last<br>${lr}`:`aim<br>${s.target}`}</span>
         <button class="tick" data-act="tick" data-ei="${ei}" data-si="${si}" aria-label="Set done">✓</button></div>`;}).join('')}
     <div class="row between ex-foot"><div class="row"><button class="btn sm ghost" data-act="set-add" data-ei="${ei}">+ Set</button>
-      <button class="btn sm ghost" data-act="set-del" data-ei="${ei}"${e.sets.length<2?' disabled':''}>− Set</button></div>
+      <button class="btn sm ghost" data-act="set-del" data-ei="${ei}"${e.sets.length<2?' disabled':''}>− Set</button>
+      <button class="btn sm ghost" data-act="warm-add" data-ei="${ei}">+ Warm-up</button></div>
       <div class="row"><button class="btn sm ghost" data-act="note-toggle" data-ei="${ei}">${e.note?'✎ Note':'Note'}</button>
       <button class="btn sm ghost danger" data-act="ent-remove" data-ei="${ei}">Skip</button></div></div>
     ${(e.showNote||e.note)?`<textarea rows="2" data-enote="${ei}" placeholder="e.g. left shoulder tight, use narrow grip">${esc(e.note)}</textarea>`:''}
@@ -609,7 +666,7 @@ function renderDayEdit(){
   vis.forEach(([it,j],k)=>{
     const p=state.progress[it.exId];
     h+=`<div class="li"><div class="grow tap" data-act="item-edit" data-j="${j}" style="cursor:pointer"><b>${esc(getEx(it.exId).name)}</b>
-      <div class="small muted">${it.sets} × ${it.repMin}–${it.repMax} · +${fmtW(itemInc(it))} kg · ${p?fmtW(p.weight)+' kg':'no weight yet'}</div></div>
+      <div class="small muted">${it.sets} × ${it.repMin}–${it.repMax} · +${fmtW(itemInc(it))} kg · ${p?fmtPlan(p):'no weight yet'}</div></div>
       <button class="iconbtn" data-act="item-move" data-j="${j}" data-dir="-1"${k===0?' disabled':''} aria-label="Move up">↑</button>
       <button class="iconbtn" data-act="item-move" data-j="${j}" data-dir="1"${k===vis.length-1?' disabled':''} aria-label="Move down">↓</button>
       <button class="iconbtn" data-act="item-hide" data-j="${j}" aria-label="Hide">⦸</button></div>`;
@@ -622,15 +679,18 @@ function renderDayEdit(){
     <button class="btn block ghost danger" data-act="del-day">Delete this day</button>`;
   return h;
 }
+function planInputs(ws){return ws.map((w,i)=>`<label><span>Set ${i+1}</span><input class="num" inputmode="decimal" data-plan value="${w===''?'':fmtW(w)}" placeholder="kg"></label>`).join('');}
+function readPlan(){return [...document.querySelectorAll('[data-plan]')].map(x=>num(x.value));}
 function openItemEdit(j){
   const it=curDay().items[j], ex=getEx(it.exId), p=state.progress[it.exId];
   ui.itemIdx=j;
   openModal(`<div class="sheet-head"><div><h2>${esc(ex.name)}</h2><div class="small muted">${esc(ex.muscle)} · ${EQUIP_LABEL[ex.equipment]||''}</div></div><button class="btn sm ghost" data-act="close-modal">Close</button></div>
-    <div class="grid3"><label class="field"><span>Sets</span><input id="f-sets" class="num" inputmode="numeric" value="${it.sets}"></label>
+    <div class="grid3"><label class="field"><span>Working sets</span><input id="f-sets" class="num" inputmode="numeric" value="${it.sets}"></label>
       <label class="field"><span>Min reps</span><input id="f-min" class="num" inputmode="numeric" value="${it.repMin}"></label>
       <label class="field"><span>Max reps</span><input id="f-max" class="num" inputmode="numeric" value="${it.repMax}"></label></div>
     <label class="field"><span>Weight jump when you hit the top of the range (kg)</span><input id="f-inc" inputmode="decimal" value="${it.inc??''}" placeholder="Default for ${EQUIP_LABEL[ex.equipment]||'this'}: ${fmtW(defInc(it.exId))}"></label>
-    <label class="field"><span>Current working weight (kg) — shared across all days</span><input id="f-w" inputmode="decimal" value="${p?fmtW(p.weight):''}" placeholder="Set during your first session"></label>
+    <div class="small muted" style="margin-bottom:6px">Weight for each working set (kg) — shared across all days. A blank set copies the one before it.</div>
+    <div class="plan" id="f-plan">${planInputs(fitSets(p?workW(p):[],it.sets))}</div>
     <button class="btn primary block" data-act="item-save">Save</button>
     <div class="btnrow"><button class="btn" data-act="item-hide" data-j="${j}">Hide</button><button class="btn danger" data-act="item-remove">Remove from day</button></div>`);
 }
@@ -652,7 +712,10 @@ function renderProgress(){
 }
 function exHistory(exId){
   const out=[];
-  for(const s of state.sessions) for(const e of s.entries) if(e.exId===exId&&e.sets.length) out.push({date:s.date,weight:+e.weight,sets:e.sets,note:e.note,e1:Math.max(...e.sets.map(r=>e1rm(+e.weight,r))),vol:+e.weight*e.sets.reduce((a,b)=>a+b,0)});
+  for(const s of state.sessions) for(const e of s.entries) if(e.exId===exId&&e.sets.length) {
+    const ws=setW(e);
+    out.push({date:s.date,weight:+e.weight,sets:e.sets,weights:ws,warm:e.warm,note:e.note,e1:bestE1(e),vol:e.sets.reduce((a,r,i)=>a+r*ws[i],0)});
+  }
   return out;
 }
 const RANGES=[['1m','1M',30],['3m','3M',91],['6m','6M',182],['1y','1Y',365],['all','All',0]];
@@ -661,10 +724,11 @@ function exStats(h){
   // h = exHistory rows. Returns all-time personal bests for one exercise.
   let hw=null,he=null,hr=null,hv=null;
   for(const x of h){
-    const top=Math.max(...x.sets);
+    const top=topReps(x);
     if(!hw||x.weight>hw.w||(x.weight===hw.w&&top>hw.reps)) hw={w:x.weight,reps:top,date:x.date};
-    x.sets.forEach(r=>{const e=e1rm(x.weight,r);if(e>0&&(!he||e>he.v)) he={v:e,w:x.weight,reps:r,date:x.date};});
-    if(!hr||top>hr.reps||(top===hr.reps&&x.weight>hr.w)) hr={reps:top,w:x.weight,date:x.date};
+    x.sets.forEach((r,i)=>{const w=x.weights[i],e=e1rm(w,r);
+      if(e>0&&(!he||e>he.v)) he={v:e,w,reps:r,date:x.date};
+      if(!hr||r>hr.reps||(r===hr.reps&&w>hr.w)) hr={reps:r,w,date:x.date};});
     if(!hv||x.vol>hv.v) hv={v:x.vol,date:x.date};
   }
   return {hw,he,hr,hv};
@@ -714,11 +778,11 @@ function renderLift(id){
     rangeHtml=`<div class="stats"><div class="stat"><span class="small muted">Change</span><b class="${diff>0?'upc':diff<0?'warnc':''}">${diff>0?'+':diff<0?'−':''}${fmtBig(Math.abs(diff))} kg</b><span class="small muted">${h.length>1?(pct>=0?'+':'')+pct.toFixed(1)+'%':'1 session'}</span></div>
       <div class="stat"><span class="small muted">Range best</span><b>${fmtBig(peak)} kg</b><span class="small muted">${mLabel}</span></div>
       <div class="stat"><span class="small muted">Sessions</span><b>${h.length}</b><span class="small muted">in ${R[1]}</span></div></div>
-      ${chart(pts,hi)}<div class="small muted" style="margin-top:6px">${m==='volume'?'Volume = weight × total reps for the session.':m==='e1rm'?'Estimated one-rep max from your best set (Epley formula).':'Working weight used each session.'}${hi>=0?' Ringed point = all-time best.':''}</div>`;
+      ${chart(pts,hi)}<div class="small muted" style="margin-top:6px">${m==='volume'?'Volume = weight × reps, added up over your working sets.':m==='e1rm'?'Estimated one-rep max from your best set (Epley formula).':'Heaviest working set each session.'}${hi>=0?' Ringed point = all-time best.':''}</div>`;
   }
   return `<button class="btn sm ghost" data-act="lift-back" style="margin-bottom:8px">‹ All exercises</button>
     <div class="card"><div class="row between"><div class="grow"><div class="exname">${esc(ex.name)}</div><div class="small muted">${esc(ex.muscle)} · ${EQUIP_LABEL[ex.equipment]||''}</div></div>
-      <div class="right"><b>${p?fmtW(p.weight):'–'} kg</b><div class="small muted">next session</div></div></div></div>
+      <div class="right"><b>${p?fmtPlan(p):'– kg'}</b><div class="small muted">next session</div></div></div></div>
     <div class="section-title">Personal bests</div><div class="card" style="padding:4px 14px">
       <div class="li"><span class="grow">Heaviest weight</span><span class="right"><b>${fmtW(pb.hw.w)} kg × ${pb.hw.reps}</b><div class="small muted">${fmtDateY(pb.hw.date)}</div></span></div>
       ${pb.he?`<div class="li"><span class="grow">Best est. 1RM</span><span class="right"><b>${Math.round(pb.he.v*10)/10} kg</b><div class="small muted">${fmtW(pb.he.w)} × ${pb.he.reps} · ${fmtDateY(pb.he.date)}</div></span></div>`:''}
@@ -730,7 +794,7 @@ function renderLift(id){
       <div class="seg">${METRICS.map(x=>`<button class="${m===x[0]?'on':''}" data-act="metric" data-k="${x[0]}">${x[1]}</button>`).join('')}</div>
       ${rangeHtml}</div>
     <div class="section-title">Sessions${h.length?` (${R[1]})`:''}</div><div class="card" style="padding:4px 14px">`+
-    (h.length?h:all).slice().reverse().map(x=>`<div class="li"><div class="grow"><b>${fmtW(x.weight)} kg × ${x.sets.join(', ')}</b>${x.note?`<div class="note-prev">“${esc(x.note)}”</div>`:''}</div><span class="small muted">${fmtDate(x.date)}</span></div>`).join('')+`</div>`;
+    (h.length?h:all).slice().reverse().map(x=>`<div class="li"><div class="grow"><b>${fmtSets(x)}</b>${x.note?`<div class="note-prev">“${esc(x.note)}”</div>`:''}</div><span class="small muted">${fmtDate(x.date)}</span></div>`).join('')+`</div>`;
 }
 function chart(pts,hi){
   if(!pts.length) return '';
@@ -782,7 +846,7 @@ function renderHistory(){
   return state.sessions.slice().reverse().slice(0,150).map(s=>{
     const n=s.entries.reduce((a,e)=>a+e.sets.length,0);
     return `<details class="card hist"><summary><div class="row between"><div class="grow"><b>${esc(s.dayName)}</b><div class="small muted">${fmtDateY(s.date)} · ${s.entries.length} exercises · ${n} sets</div></div><span class="muted">▾</span></div></summary>
-      <div style="margin-top:8px">${s.entries.map(e=>`<div class="li"><div class="grow"><b class="small">${esc(getEx(e.exId).name)}</b>${e.note?`<div class="note-prev">“${esc(e.note)}”</div>`:''}</div><span class="small">${fmtW(e.weight)} kg × ${e.sets.join(', ')}</span></div>`).join('')}
+      <div style="margin-top:8px">${s.entries.map(e=>`<div class="li"><div class="grow"><b class="small">${esc(getEx(e.exId).name)}</b>${e.note?`<div class="note-prev">“${esc(e.note)}”</div>`:''}</div><span class="small right">${fmtSets(e)}</span></div>`).join('')}
       ${s.note?`<div class="note-prev" style="margin-top:8px">Session: “${esc(s.note)}”</div>`:''}
       <button class="btn sm ghost danger" data-act="sess-del" data-id="${esc(s.id)}" style="margin-top:8px">Delete session</button></div></details>`;
   }).join('');
@@ -842,9 +906,10 @@ function backupDownload(){
   saveNow();closeModal();render();toast('Backup saved to Downloads');
 }
 function exportCSV(){
-  const rows=[['Date','Day','Exercise','Muscle','Equipment','Weight (kg)','Set','Reps','Est 1RM','Exercise note','Session note']];
+  const rows=[['Date','Day','Exercise','Muscle','Equipment','Weight (kg)','Set','Reps','Est 1RM','Exercise note','Session note','Set type']];
   for(const s of state.sessions) for(const e of s.entries){const ex=getEx(e.exId);
-    e.sets.forEach((r,i)=>rows.push([ymd(s.date),s.dayName,ex.name,ex.muscle,EQUIP_LABEL[ex.equipment]||'',e.weight,i+1,r,e1rm(+e.weight,r).toFixed(1),i===0?e.note||'':'',i===0?s.note||'':'']));}
+    const ws=setW(e), all=[...(e.warm||[]).map(x=>[x.w,x.r,'Warm-up']),...e.sets.map((r,i)=>[ws[i],r,'Working'])];
+    all.forEach(([w,r,type],i)=>rows.push([ymd(s.date),s.dayName,ex.name,ex.muscle,EQUIP_LABEL[ex.equipment]||'',w,i+1,r,e1rm(w,r).toFixed(1),i===0?e.note||'':'',i===0?s.note||'':'',type]));}
   const csv=rows.map(r=>r.map(c=>{c=String(c??'');return /[",\n]/.test(c)?'"'+c.replace(/"/g,'""')+'"':c;}).join(',')).join('\n');
   download(new Blob(['﻿'+csv],{type:'text/csv'}),`overload-log-${stamp()}.csv`);
   toast('CSV saved to Downloads');
@@ -872,9 +937,20 @@ const A={
   start:t=>{startSession(+t.dataset.i);render();window.scrollTo(0,0);},
   discard:()=>{if(confirm('Discard this workout? Nothing from it will be saved.')){state.active=null;saveNow();render();}},
   tick:t=>{const ei=+t.dataset.ei,e=state.active.entries[ei],s=e.sets[+t.dataset.si];
-    if(!s.done&&s.reps==='')s.reps=s.target; s.done=!s.done; save(); rerenderEntry(ei); if(s.done&&navigator.vibrate)navigator.vibrate(12);},
+    if(!s.done){
+      let w=effW(e,+t.dataset.si);
+      if(w===''&&getEx(e.exId).equipment==='bodyweight') w=0;
+      if(w===''){toast('Enter a weight for this set first');return;}
+      s.w=w; if(s.reps==='')s.reps=s.target;
+    }
+    s.done=!s.done; save(); rerenderEntry(ei); if(s.done&&navigator.vibrate)navigator.vibrate(12);},
   'w-inc':t=>adjW(+t.dataset.ei,1),'w-dec':t=>adjW(+t.dataset.ei,-1),
-  'set-add':t=>{const e=state.active.entries[+t.dataset.ei],l=e.sets[e.sets.length-1];e.sets.push({reps:'',target:l?l.target:e.repMin,done:false});save();rerenderEntry(+t.dataset.ei);},
+  'set-add':t=>{const e=state.active.entries[+t.dataset.ei],l=e.sets.filter(s=>!s.warm).pop();e.sets.push({w:'',reps:'',target:l?l.target:e.repMin,done:false,warm:false});save();rerenderEntry(+t.dataset.ei);},
+  'warm-add':t=>{const e=state.active.entries[+t.dataset.ei],n=e.sets.filter(s=>s.warm).length;e.sets.splice(n,0,{w:'',reps:'',target:e.repMax,done:false,warm:true});save();rerenderEntry(+t.dataset.ei);},
+  warm:t=>{const e=state.active.entries[+t.dataset.ei],i=+t.dataset.si,s=e.sets[i];
+    // Fix the weights on show first, so changing one set doesn't alter what a blank one copies
+    const ws=e.sets.map((x,k)=>effW(e,k));e.sets.forEach((x,k)=>x.w=ws[k]);
+    s.warm=!s.warm;save();rerenderEntry(+t.dataset.ei);},
   'set-del':t=>{const e=state.active.entries[+t.dataset.ei];if(e.sets.length>1){e.sets.pop();save();rerenderEntry(+t.dataset.ei);}},
   'note-toggle':t=>{const ei=+t.dataset.ei,e=state.active.entries[ei];e.showNote=!e.showNote||!!e.note;rerenderEntry(ei);const ta=document.querySelector(`[data-enote="${ei}"]`);if(ta)ta.focus();},
   'ent-remove':t=>{const ei=+t.dataset.ei,e=state.active.entries[ei];if(e.sets.some(s=>s.done)&&!confirm(`Remove ${getEx(e.exId).name} from today? Ticked sets will be lost.`))return;state.active.entries.splice(ei,1);save();render();},
@@ -908,12 +984,14 @@ const A={
   'item-hide':t=>{curDay().items[+t.dataset.j].hidden=true;closeModal();save();render();},
   'item-show':t=>{curDay().items[+t.dataset.j].hidden=false;save();render();},
   'item-save':()=>{const it=curDay().items[ui.itemIdx];
-    const sets=int($('#f-sets').value),mn=int($('#f-min').value),mx=int($('#f-max').value),inc=num($('#f-inc').value),w=num($('#f-w').value);
+    const sets=int($('#f-sets').value),mn=int($('#f-min').value),mx=int($('#f-max').value),inc=num($('#f-inc').value);
     if(!(sets>=1&&sets<=12)){toast('Sets must be 1–12');return;}
     if(!(mn>=1&&mx>=mn)){toast('Max reps must be at least min reps');return;}
     it.sets=sets;it.repMin=mn;it.repMax=mx;it.inc=(inc!==''&&inc>0)?inc:null;
     const p=state.progress[it.exId];
-    if(w!==''&&(!p||+p.weight!==w)) state.progress[it.exId]={weight:w,fails:0,change:'set',delta:0,updated:Date.now()};
+    let prev='';
+    const ws=readPlan().map(w=>prev=w===''?prev:Math.max(0,w)).filter(w=>w!=='');
+    if(ws.length&&(!p||fitSets(workW(p),sets).join()!==ws.join())) state.progress[it.exId]={weight:Math.max(...ws),fails:0,change:'set',delta:0,plan:[...(p&&p.plan||[]).filter(x=>x.warm),...ws.map(w=>({w,warm:false}))],updated:Date.now()};
     closeModal();save();render();},
   'item-remove':()=>{const d=curDay(),it=d.items[ui.itemIdx];if(!confirm(`Remove ${getEx(it.exId).name} from ${d.name}? (Hiding keeps it handy instead.)`))return;
     d.items.splice(ui.itemIdx,1);closeModal();save();render();},
@@ -948,7 +1026,12 @@ const A={
     localStorage.removeItem(KEY);state=load();ui.dayEdit=null;ui.liftId=null;render();toast('All data erased');},
   'close-modal':()=>closeModal(),
 };
-function adjW(ei,dir){const e=state.active.entries[ei];const w=e.weight===''?0:+e.weight;e.weight=Math.max(0,r3(w+dir*(+e.inc||2.5)));save();rerenderEntry(ei);}
+function adjW(ei,dir){
+  const e=state.active.entries[ei], step=dir*(+e.inc||2.5), work=e.sets.filter(s=>!s.warm), set=work.filter(s=>s.w!=='');
+  if(set.length) set.forEach(s=>s.w=Math.max(0,r3(+s.w+step)));
+  else if(work.length) work[0].w=Math.max(0,step);
+  save();rerenderEntry(ei);
+}
 function moveDay(i,dir){const P=state.program,j=i+dir;if(j<0||j>=P.days.length)return;
   [P.days[i],P.days[j]]=[P.days[j],P.days[i]];if(P.next===i)P.next=j;else if(P.next===j)P.next=i;save();render();}
 
@@ -958,11 +1041,16 @@ document.addEventListener('click',ev=>{
 });
 document.addEventListener('input',ev=>{
   const t=ev.target,d=t.dataset;
-  if(d.w!=null){state.active.entries[+d.w].weight=num(t.value);save();}
+  if(d.w){
+    const [ei,si]=d.w.split(':').map(Number),e=state.active.entries[ei],v=num(t.value);
+    e.sets[si].w=v===''?'':Math.max(0,v);save();
+    e.sets.forEach((x,k)=>{const el=document.querySelector(`[data-w="${ei}:${k}"]`),w=effW(e,k);if(el)el.placeholder=w===''?'kg':fmtW(w);});
+  }
   else if(d.reps){const [ei,si]=d.reps.split(':').map(Number);const s=state.active.entries[ei].sets[si];s.reps=int(t.value);if(s.reps!==''&&s.reps<0)s.reps=0;save();}
   else if(d.enote!=null){state.active.entries[+d.enote].note=t.value;save();}
   else if(t.hasAttribute('data-sessnote')){state.active.note=t.value;save();}
   else if(t.hasAttribute('data-dayname')){curDay().name=t.value||'Untitled day';save();}
+  else if(t.id==='f-sets'){const n=int(t.value);if(n>=1&&n<=12){$('#f-plan').innerHTML=planInputs(fitSets(readPlan(),n));}}
   else if(d.inc){const v=num(t.value);if(v>0){state.settings.increments[d.inc]=v;save();}}
   else if(t.hasAttribute('data-deload')){const v=num(t.value);if(v>0&&v<60){state.settings.deloadPct=v;save();}}
   else if(t.hasAttribute('data-pq')){ui.picker.q=t.value;$('#pickList').innerHTML=pickerList();}
@@ -971,6 +1059,7 @@ document.addEventListener('input',ev=>{
 // Entering reps then hitting "next/enter" ticks the set
 document.addEventListener('keydown',ev=>{
   const t=ev.target;
+  if(ev.key==='Enter'&&t.dataset&&t.dataset.w){ev.preventDefault();const r=document.querySelector(`[data-reps="${t.dataset.w}"]`);if(r)r.focus();return;}
   if(ev.key==='Enter'&&t.dataset&&t.dataset.reps){ev.preventDefault();const [ei,si]=t.dataset.reps.split(':').map(Number);
     const s=state.active.entries[ei].sets[si];if(!s.done){A.tick({dataset:{ei,si}});}
     const nx=document.querySelector(`[data-reps="${ei}:${si+1}"]`);if(nx)nx.focus();}
