@@ -169,7 +169,7 @@ details.hist summary::-webkit-details-marker{display:none}
    Overload — tracks weights, reps and statistics over time
    All data is stored on this device (localStorage).
    ============================================================ */
-const APP_VERSION = '1.5.0';
+const APP_VERSION = '1.6.0';
 const KEY = 'overload.v1';
 const DAY = 864e5;
 
@@ -415,8 +415,9 @@ function effW(e,si){
 }
 
 /* ---------- History queries ---------- */
+/* sid = the session it came from */
 function lastPerf(exId){
-  for(let i=state.sessions.length-1;i>=0;i--){const s=state.sessions[i];const e=s.entries.find(x=>x.exId===exId&&x.sets.length);if(e)return {date:s.date,...e};}
+  for(let i=state.sessions.length-1;i>=0;i--){const s=state.sessions[i];const e=s.entries.find(x=>x.exId===exId&&x.sets.length);if(e)return {date:s.date,sid:s.id,...e};}
   return null;
 }
 function lastMuscleSession(m){
@@ -504,6 +505,7 @@ function render(){
   $('#title').textContent=(ui.tab==='train'&&state.active)?'Workout':TITLES[ui.tab];
   $('#hdr').textContent=(ui.tab==='train'&&state.active)?'In progress':'';
   const v=$('#view');
+  if(ui.edit){$('#title').textContent='Edit workout';$('#hdr').textContent='';v.innerHTML=renderEdit();return;}
   if(ui.tab==='train') v.innerHTML=state.active?renderSession():renderTrain();
   else if(ui.tab==='progress') v.innerHTML=renderProgress();
   else if(ui.tab==='program') v.innerHTML=ui.dayEdit?renderDayEdit():renderProgram();
@@ -553,7 +555,7 @@ function dayDetail(d){
   const head=(name,ms)=>`<div class="row between"><div class="small muted">${when}, ${date}</div>${statusTag(d)}</div><div class="dayname" style="margin-top:4px">${esc(name)}</div>${ms||''}`;
   let h='';
   if(d.logged.length){
-    h+=d.logged.map(s=>`<div class="li"><div class="grow"><b>${esc(s.dayName)}</b><div class="small muted">${isCardio(s)?cardioText(s):`${s.entries.length} exercises, ${s.entries.reduce((a,e)=>a+e.sets.length,0)} sets`}</div></div><button class="btn sm" data-act="see-history">View</button></div>`).join('');
+    h+=d.logged.map(s=>`<div class="li"><div class="grow"><b>${esc(s.dayName)}</b><div class="small muted">${isCardio(s)?cardioText(s):`${s.entries.length} exercises, ${s.entries.reduce((a,e)=>a+e.sets.length,0)} sets`}</div></div><button class="btn sm" data-act="sess-edit" data-id="${esc(s.id)}">Edit</button></div>`).join('');
   }
   if(d.done) return `<div class="card">${head(d.sl.t==='rest'?'Rest day':slotName(d.sl))}<div class="preview" style="gap:0">${h}</div>${d.today?`<button class="btn block" data-act="chg" data-ts="${d.ts}" data-extra="1">Add another session</button>`:''}</div>`;
   const extra=h?`<div class="preview" style="gap:0">${h}</div>`:'';
@@ -594,16 +596,86 @@ function applySlot(ts,sl,otherTs){
   ui.sel=ts; ui.wk=Math.round((weekStart(ts)-weekStart(Date.now()))/(7*DAY));
   saveNow();closeModal();render();window.scrollTo(0,0);toast(`${ts===dayStart(Date.now())?'Today':WD[wdIdx(ts)]} is now ${slotName(sl)}`);
 }
-function openCardio(ts){
-  ui.cardio={ts,activity:(state.sessions.filter(isCardio).pop()||{}).activity||'Run'};
-  openModal(`<div class="sheet-head"><div><h2>Log cardio</h2><div class="small muted">${fmtDate(ts)}</div></div><button class="btn sm ghost" data-act="close-modal">Close</button></div>
+function openCardio(ts,s){
+  ui.cardio={ts,id:s&&s.id,activity:s?s.activity:(state.sessions.filter(isCardio).pop()||{}).activity||'Run'};
+  openModal(`<div class="sheet-head"><div><h2>${s?'Edit':'Log'} cardio</h2>${s?'':`<div class="small muted">${fmtDate(ts)}</div>`}</div><button class="btn sm ghost" data-act="close-modal">Close</button></div>
     <div class="chips" id="cAct" style="margin-bottom:14px">${cardioChips()}</div>
-    <label class="field"><span>Minutes</span><input id="c-mins" class="num" inputmode="numeric" value="30"></label>
-    <label class="field"><span>Note (optional)</span><input id="c-note" placeholder="e.g. 5 km, easy pace" autocomplete="off"></label>
-    <button class="btn primary block" data-act="cardio-save">Save cardio</button>`);
+    ${s?`<label class="field"><span>Date</span><input type="date" id="c-date" value="${ymd(s.date)}" max="${ymd(Date.now())}"></label>`:''}
+    <label class="field"><span>Minutes</span><input id="c-mins" class="num" inputmode="numeric" value="${s?s.mins:30}"></label>
+    <label class="field"><span>Note (optional)</span><input id="c-note" placeholder="e.g. 5 km, easy pace" autocomplete="off" value="${s?esc(s.note):''}"></label>
+    <button class="btn primary block" data-act="cardio-save">${s?'Save changes':'Save cardio'}</button>`);
 }
 function cardioChips(){return CARDIO.map(a=>`<button class="chip${a===ui.cardio.activity?' on':''}" data-act="cardio-act" data-a="${a}">${a}</button>`).join('');}
 
+/* ---------- Edit a past workout ----------
+   Works on a copy (ui.edit). Nothing in the history changes until Save. */
+function openEdit(id){
+  const s=state.sessions.find(x=>x.id===id); if(!s) return;
+  if(isCardio(s)) return openCardio(dayStart(s.date),s);
+  ui.edit={id,date:ymd(s.date),dayName:s.dayName,muscles:[...(s.muscles||[])],note:s.note||'',
+    entries:s.entries.map(e=>{const ws=setW(e);return {orig:e,exId:e.exId,repMin:e.repMin,repMax:e.repMax,inc:defInc(e.exId),note:e.note||'',
+      sets:[...(e.warm||[]).map(x=>({w:x.w,reps:x.r,done:false,warm:true})),...e.sets.map((r,i)=>({w:ws[i],reps:r,done:false,warm:false}))]};})};
+  ui.editWas=editKey(); closeModal(); render(); window.scrollTo(0,0);
+}
+function editKey(){const a=ui.edit;return JSON.stringify([a.date,a.dayName,a.note,a.entries.map(e=>[e.exId,e.note,e.sets.map(s=>[s.w,s.reps,s.warm])])]);}
+/* Returns false if the person chose to stay */
+function leaveEdit(){
+  if(ui.edit&&editKey()!==ui.editWas&&!confirm('Leave without saving your changes?')) return false;
+  ui.edit=null; return true;
+}
+function dateOn(v,oldTs){               // yyyy-mm-dd plus the original time of day
+  const m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(v||''); if(!m||v>ymd(Date.now())) return null;
+  const d=new Date(oldTs); d.setFullYear(+m[1],m[2]-1,+m[3]); return d.getTime();
+}
+function renderEdit(){
+  const a=ui.edit;
+  return `<div class="card"><label class="field"><span>Workout name</span><input data-ename value="${esc(a.dayName)}" autocomplete="off"></label>
+      <label class="field"><span>Date</span><input type="date" data-edate value="${a.date}" max="${ymd(Date.now())}"></label>
+      <div class="small muted">Tap a set number to switch it between working and warm-up (W). ✕ removes the set.</div></div>
+    ${a.entries.map(entryCard).join('')||'<div class="card empty">No exercises left. Add one, or cancel and delete the session instead.</div>'}
+    <button class="btn block" data-act="sess-add-ex">+ Add exercise</button>
+    <label class="field" style="margin-top:16px"><span>Session note</span><textarea rows="2" data-sessnote>${esc(a.note)}</textarea></label>
+    <div class="btnrow"><button class="btn" data-act="edit-cancel">Cancel</button><button class="btn primary" data-act="edit-save">Save changes</button></div>`;
+}
+function saveEdit(){
+  const a=ui.edit, s=state.sessions.find(x=>x.id===a.id), date=dateOn(a.date,s.date);
+  if(date==null){toast('Pick a date that isn’t in the future');return;}
+  const out=[];
+  for(const e of a.entries){
+    if(!e.sets.length) continue;
+    for(let i=0;i<e.sets.length;i++){
+      const x=e.sets[i], miss=effW(e,i)===''?'a weight':!(x.reps>=1)?'the reps':'';
+      if(miss){toast(`Enter ${miss} for ${getEx(e.exId).name}, or remove the set`);return;}
+    }
+    const all=e.sets.map((x,i)=>({w:effW(e,i),r:+x.reps,warm:!!x.warm})), work=all.filter(x=>!x.warm), warm=all.filter(x=>x.warm).map(x=>({w:x.w,r:x.r}));
+    const ent={...(e.orig||{}),exId:e.exId,weight:work.length?Math.max(...work.map(x=>x.w)):0,repMin:e.repMin,repMax:e.repMax,sets:work.map(x=>x.r),weights:work.map(x=>x.w),note:(e.note||'').trim()};
+    delete ent.warm; if(warm.length) ent.warm=warm;
+    out.push(ent);
+  }
+  if(!out.length){toast('Keep at least one set, or delete the session instead');return;}
+  const ids=[...new Set([...s.entries,...out].map(e=>e.exId))], before={}; ids.forEach(id=>before[id]=lastPerf(id));
+  const shift=date-s.date;
+  Object.assign(s,{date,end:(s.end||s.date)+shift,dayName:a.dayName.trim()||s.dayName,note:a.note.trim(),entries:out,muscles:MUSCLES.filter(m=>out.some(e=>getEx(e.exId).muscle===m))});
+  state.sessions.sort((x,y)=>x.date-y.date);
+  ids.forEach(id=>syncPlan(id,before[id]));
+  ui.edit=null; saveNow(); render(); window.scrollTo(0,0); toast('Changes saved');
+}
+/* Next session starts from the weights last used. If those came from the workout just edited, correct them too,
+   but leave them alone if they have since been changed in Program. */
+function syncPlan(id,b){
+  const p=state.progress[id], a=lastPerf(id);
+  const put=(ws,warm)=>{state.progress[id]={weight:Math.max(...ws),plan:[...warm.map(w=>({w,warm:true})),...ws.map(w=>({w,warm:false}))],updated:Date.now()};};
+  const warmOf=x=>(x.warm||[]).map(y=>y.w);
+  if(!p){if(a&&!b) put(setW(a),warmOf(a));return;}
+  if(!b) return;
+  const pw=workW(p), bw=setW(b), at=[]; let k=0;
+  for(const w of bw){while(k<pw.length&&pw[k]!==w)k++; if(k===pw.length) return; at.push(k++);}
+  if(!a){delete state.progress[id];return;}
+  const aw=setW(a), planWarm=(p.plan||[]).filter(x=>x.warm).map(x=>x.w);
+  const same=a.sid===b.sid&&aw.length===bw.length;
+  if(same) at.forEach((j,i)=>pw[j]=aw[i]);
+  put(same?pw:aw,a.warm||b.warm?warmOf(a):planWarm);
+}
 function renderSession(){
   const a=state.active;
   let h=`<div class="card"><div class="row between"><div class="grow"><div class="dayname">${esc(a.dayName)}</div>
@@ -626,13 +698,13 @@ function renderSession(){
   return h;
 }
 function entryCard(e,ei){
-  const ex=getEx(e.exId), last=lastPerf(e.exId);
+  const ed=!!ui.edit, ex=getEx(e.exId), last=ed?null:lastPerf(e.exId);
   const work=e.sets.filter(s=>!s.warm), doneN=work.filter(s=>s.done).length;
   let wn=0;
   return `<div class="card ex" id="ent-${ei}">
     <div class="row between"><div class="grow"><div class="exname">${esc(ex.name)}</div>
-      <div class="small muted">${esc(ex.muscle)} · ${work.length} × ${e.repMin}–${e.repMax} reps · ${doneN}/${work.length} done</div></div>${e.oneOff?'<span class="status hold">Extra</span>':''}</div>
-    ${last?`<div class="lastline">Last ${fmtDate(last.date)}: <b>${fmtSets(last)}</b></div>${last.note?`<div class="note-prev">“${esc(last.note)}”</div>`:''}`
+      <div class="small muted">${esc(ex.muscle)} · ${ed?`${work.length} working set${work.length===1?'':'s'}`:`${work.length} × ${e.repMin}–${e.repMax} reps · ${doneN}/${work.length} done`}</div></div>${e.oneOff&&!ed?'<span class="status hold">Extra</span>':''}</div>
+    ${ed?'':last?`<div class="lastline">Last ${fmtDate(last.date)}: <b>${fmtSets(last)}</b></div>${last.note?`<div class="note-prev">“${esc(last.note)}”</div>`:''}`
           :`<div class="lastline">First time — enter a weight for each set. A blank set copies the one before it.</div>`}
     <div class="row between allsets"><span class="small muted">All working sets</span><div class="row">
       <button class="btn sm" data-act="w-dec" data-ei="${ei}" aria-label="Decrease all working sets">− ${fmtW(e.inc)}</button>
@@ -643,16 +715,17 @@ function entryCard(e,ei){
       return `<div class="setrow${s.done?' done':''}${s.warm?' warm':''}"><button class="n" data-act="warm" data-ei="${ei}" data-si="${si}" aria-label="${s.warm?'Warm-up set, tap to make it a working set':`Set ${lbl}, tap to make it a warm-up`}">${lbl}</button>
         <input class="num" inputmode="decimal" data-w="${ei}:${si}" value="${s.w===''?'':fmtW(s.w)}" placeholder="${w===''?'kg':fmtW(w)}" aria-label="Weight in kg">
         <input class="num" inputmode="numeric" data-reps="${ei}:${si}" value="${s.reps}" placeholder="${lr===''?'reps':lr}" aria-label="Reps">
-        <button class="tick" data-act="tick" data-ei="${ei}" data-si="${si}" aria-label="Set done">✓</button></div>`;}).join('')}
+        ${ed?`<button class="tick" data-act="set-x" data-ei="${ei}" data-si="${si}" aria-label="Remove set ${lbl}">✕</button>`:`<button class="tick" data-act="tick" data-ei="${ei}" data-si="${si}" aria-label="Set done">✓</button>`}</div>`;}).join('')}
     <div class="row between ex-foot"><div class="row"><button class="btn sm ghost" data-act="set-add" data-ei="${ei}">+ Set</button>
-      <button class="btn sm ghost" data-act="set-del" data-ei="${ei}"${e.sets.length<2?' disabled':''}>− Set</button>
+      ${ed?'':`<button class="btn sm ghost" data-act="set-del" data-ei="${ei}"${e.sets.length<2?' disabled':''}>− Set</button>`}
       <button class="btn sm ghost" data-act="warm-add" data-ei="${ei}">+ Warm-up</button></div>
       <div class="row"><button class="btn sm ghost" data-act="note-toggle" data-ei="${ei}">${e.note?'✎ Note':'Note'}</button>
-      <button class="btn sm ghost danger" data-act="ent-remove" data-ei="${ei}">Skip</button></div></div>
+      <button class="btn sm ghost danger" data-act="ent-remove" data-ei="${ei}">${ed?'Remove':'Skip'}</button></div></div>
     ${(e.showNote||e.note)?`<textarea rows="2" data-enote="${ei}" placeholder="e.g. left shoulder tight, use narrow grip">${esc(e.note)}</textarea>`:''}
   </div>`;
 }
-function rerenderEntry(ei){const el=document.getElementById('ent-'+ei);if(el)el.outerHTML=entryCard(state.active.entries[ei],ei);}
+const cur=()=>ui.edit||state.active;
+function rerenderEntry(ei){const el=document.getElementById('ent-'+ei);if(el)el.outerHTML=entryCard(cur().entries[ei],ei);}
 
 /* ---------- Picker (library) ---------- */
 function openPicker(mode,muscles,existing){
@@ -681,8 +754,9 @@ function pickerList(){
 function pickExercise(id){
   const P=ui.picker; const ex=getEx(id);
   if(P.mode==='session'){
-    const a=state.active;
-    a.entries.push(makeEntry(id,null));
+    const a=cur();
+    const en=makeEntry(id,null); if(ui.edit) en.sets=[1,2,3].map(()=>({w:'',reps:'',done:false,warm:false}));
+    a.entries.push(en);
     if(!a.muscles.includes(ex.muscle)) a.muscles=MUSCLES.filter(m=>a.muscles.includes(m)||m===ex.muscle);
     closeModal();save();render();
     setTimeout(()=>{const el=document.getElementById('ent-'+(a.entries.length-1));if(el)el.scrollIntoView({behavior:'smooth',block:'center'});},50);
@@ -917,7 +991,8 @@ function renderHistory(){
     return `<details class="card hist"><summary><div class="row between"><div class="grow"><b>${esc(s.dayName)}</b><div class="small muted">${fmtDateY(s.date)} · ${isCardio(s)?cardioText(s):`${s.entries.length} exercises · ${n} sets`}</div></div><span class="muted">▾</span></div></summary>
       <div style="margin-top:8px">${s.entries.map(e=>`<div class="li"><div class="grow"><b class="small">${esc(getEx(e.exId).name)}</b>${e.note?`<div class="note-prev">“${esc(e.note)}”</div>`:''}</div><span class="small right">${fmtSets(e)}</span></div>`).join('')}
       ${s.note?`<div class="note-prev" style="margin-top:8px">Session: “${esc(s.note)}”</div>`:''}
-      <button class="btn sm ghost danger" data-act="sess-del" data-id="${esc(s.id)}" style="margin-top:8px">Delete session</button></div></details>`;
+      <div class="row between" style="margin-top:10px"><button class="btn sm" data-act="sess-edit" data-id="${esc(s.id)}">Edit</button>
+      <button class="btn sm ghost danger" data-act="sess-del" data-id="${esc(s.id)}">Delete session</button></div></div></details>`;
   }).join('');
 }
 
@@ -1001,7 +1076,7 @@ function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show'
 
 /* ---------- Actions ---------- */
 const A={
-  nav:t=>{ui.tab=t.dataset.tab;closeModal();render();window.scrollTo(0,0);},
+  nav:t=>{if(!leaveEdit())return;ui.tab=t.dataset.tab;closeModal();render();window.scrollTo(0,0);},
   start:t=>{startSession(+t.dataset.i);render();window.scrollTo(0,0);},
   wk:t=>{ui.wk+=+t.dataset.d;ui.sel=null;render();},
   'wk-today':()=>{ui.wk=0;ui.sel=null;render();window.scrollTo(0,0);},
@@ -1021,12 +1096,15 @@ const A={
   cardio:t=>openCardio(+t.dataset.ts),
   'cardio-act':t=>{ui.cardio.activity=t.dataset.a;$('#cAct').innerHTML=cardioChips();},
   'cardio-save':()=>{const m=int($('#c-mins').value);if(!(m>=1&&m<=1000)){toast('Enter the minutes');return;}
+    const old=ui.cardio.id&&state.sessions.find(x=>x.id===ui.cardio.id);
+    if(old){const d=dateOn($('#c-date').value,old.date);if(d==null){toast('Pick a date that isn’t in the future');return;}
+      Object.assign(old,{date:d,end:d,activity:ui.cardio.activity,mins:m,note:$('#c-note').value.trim()});
+      state.sessions.sort((a,b)=>a.date-b.date);saveNow();closeModal();render();toast('Changes saved');return;}
     const ts=ui.cardio.ts,date=ts===dayStart(Date.now())?Date.now():ts+DAY/2;
     state.sessions.push({id:uid(),type:'cardio',date,end:date,dayName:'Cardio',activity:ui.cardio.activity,mins:m,muscles:[],note:$('#c-note').value.trim(),entries:[]});
     state.sessions.sort((a,b)=>a.date-b.date);saveNow();closeModal();render();toast('Cardio saved');},
-  'see-history':()=>{ui.tab='progress';ui.ptab='history';render();window.scrollTo(0,0);},
   discard:()=>{if(confirm('Discard this workout? Nothing from it will be saved.')){state.active=null;saveNow();render();}},
-  tick:t=>{const ei=+t.dataset.ei,e=state.active.entries[ei],s=e.sets[+t.dataset.si];
+  tick:t=>{const ei=+t.dataset.ei,e=cur().entries[ei],s=e.sets[+t.dataset.si];
     if(!s.done){
       let w=effW(e,+t.dataset.si);
       if(w===''&&getEx(e.exId).equipment==='bodyweight') w=0;
@@ -1037,16 +1115,16 @@ const A={
     }
     s.done=!s.done; save(); rerenderEntry(ei); if(s.done&&navigator.vibrate)navigator.vibrate(12);},
   'w-inc':t=>adjW(+t.dataset.ei,1),'w-dec':t=>adjW(+t.dataset.ei,-1),
-  'set-add':t=>{const e=state.active.entries[+t.dataset.ei];e.sets.push({w:'',reps:'',done:false,warm:false});save();rerenderEntry(+t.dataset.ei);},
-  'warm-add':t=>{const e=state.active.entries[+t.dataset.ei],n=e.sets.filter(s=>s.warm).length;e.sets.splice(n,0,{w:'',reps:'',done:false,warm:true});save();rerenderEntry(+t.dataset.ei);},
-  warm:t=>{const e=state.active.entries[+t.dataset.ei],i=+t.dataset.si,s=e.sets[i];
+  'set-add':t=>{const e=cur().entries[+t.dataset.ei];e.sets.push({w:'',reps:'',done:false,warm:false});save();rerenderEntry(+t.dataset.ei);},
+  'warm-add':t=>{const e=cur().entries[+t.dataset.ei],n=e.sets.filter(s=>s.warm).length;e.sets.splice(n,0,{w:'',reps:'',done:false,warm:true});save();rerenderEntry(+t.dataset.ei);},
+  warm:t=>{const e=cur().entries[+t.dataset.ei],i=+t.dataset.si,s=e.sets[i];
     // Fix the weights on show first, so changing one set doesn't alter what a blank one copies
     const ws=e.sets.map((x,k)=>effW(e,k));e.sets.forEach((x,k)=>x.w=ws[k]);
     s.warm=!s.warm;save();rerenderEntry(+t.dataset.ei);},
-  'set-del':t=>{const e=state.active.entries[+t.dataset.ei];if(e.sets.length>1){e.sets.pop();save();rerenderEntry(+t.dataset.ei);}},
-  'note-toggle':t=>{const ei=+t.dataset.ei,e=state.active.entries[ei];e.showNote=!e.showNote||!!e.note;rerenderEntry(ei);const ta=document.querySelector(`[data-enote="${ei}"]`);if(ta)ta.focus();},
-  'ent-remove':t=>{const ei=+t.dataset.ei,e=state.active.entries[ei];if(e.sets.some(s=>s.done)&&!confirm(`Remove ${getEx(e.exId).name} from today? Ticked sets will be lost.`))return;state.active.entries.splice(ei,1);save();render();},
-  'sess-add-ex':()=>openPicker('session',state.active.muscles,state.active.entries.map(e=>e.exId)),
+  'set-del':t=>{const e=cur().entries[+t.dataset.ei];if(e.sets.length>1){e.sets.pop();save();rerenderEntry(+t.dataset.ei);}},
+  'note-toggle':t=>{const ei=+t.dataset.ei,e=cur().entries[ei];e.showNote=!e.showNote||!!e.note;rerenderEntry(ei);const ta=document.querySelector(`[data-enote="${ei}"]`);if(ta)ta.focus();},
+  'ent-remove':t=>{const ei=+t.dataset.ei,e=cur().entries[ei];if(!ui.edit&&e.sets.some(s=>s.done)&&!confirm(`Remove ${getEx(e.exId).name} from today? Ticked sets will be lost.`))return;cur().entries.splice(ei,1);save();render();},
+  'sess-add-ex':()=>openPicker('session',cur().muscles,cur().entries.map(e=>e.exId)),
   finish:()=>finishSession(),
   backup:()=>openBackup(),'backup-share':()=>backupShare(),'backup-dl':()=>backupDownload(),
   restore:()=>$('#importFile').click(), csv:()=>exportCSV(),
@@ -1117,9 +1195,15 @@ const A={
     if(!confirm('Are you sure? Consider backing up first.'))return;
     localStorage.removeItem(KEY);state=load();ui.dayEdit=null;ui.liftId=null;render();toast('All data erased');},
   'close-modal':()=>closeModal(),
+  'sess-edit':t=>openEdit(t.dataset.id),
+  'edit-save':()=>saveEdit(),
+  'edit-cancel':()=>{if(leaveEdit()){render();window.scrollTo(0,0);}},
+  'set-x':t=>{const ei=+t.dataset.ei,e=cur().entries[ei],i=+t.dataset.si;
+    const ws=e.sets.map((x,k)=>effW(e,k));e.sets.forEach((x,k)=>x.w=ws[k]);
+    e.sets.splice(i,1);if(e.sets.length)rerenderEntry(ei);else{cur().entries.splice(ei,1);render();}},
 };
 function adjW(ei,dir){
-  const e=state.active.entries[ei], step=dir*(+e.inc||2.5), work=e.sets.filter(s=>!s.warm), set=work.filter(s=>s.w!=='');
+  const e=cur().entries[ei], step=dir*(+e.inc||2.5), work=e.sets.filter(s=>!s.warm), set=work.filter(s=>s.w!=='');
   if(set.length) set.forEach(s=>s.w=Math.max(0,r3(+s.w+step)));
   else if(work.length) work[0].w=Math.max(0,step);
   save();rerenderEntry(ei);
@@ -1131,13 +1215,15 @@ document.addEventListener('click',ev=>{
 document.addEventListener('input',ev=>{
   const t=ev.target,d=t.dataset;
   if(d.w){
-    const [ei,si]=d.w.split(':').map(Number),e=state.active.entries[ei],v=num(t.value);
+    const [ei,si]=d.w.split(':').map(Number),e=cur().entries[ei],v=num(t.value);
     e.sets[si].w=v===''?'':Math.max(0,v);save();
     e.sets.forEach((x,k)=>{const el=document.querySelector(`[data-w="${ei}:${k}"]`),w=effW(e,k);if(el)el.placeholder=w===''?'kg':fmtW(w);});
   }
-  else if(d.reps){const [ei,si]=d.reps.split(':').map(Number);const s=state.active.entries[ei].sets[si];s.reps=int(t.value);if(s.reps!==''&&s.reps<0)s.reps=0;save();}
-  else if(d.enote!=null){state.active.entries[+d.enote].note=t.value;save();}
-  else if(t.hasAttribute('data-sessnote')){state.active.note=t.value;save();}
+  else if(d.reps){const [ei,si]=d.reps.split(':').map(Number);const s=cur().entries[ei].sets[si];s.reps=int(t.value);if(s.reps!==''&&s.reps<0)s.reps=0;save();}
+  else if(d.enote!=null){cur().entries[+d.enote].note=t.value;save();}
+  else if(t.hasAttribute('data-ename')) ui.edit.dayName=t.value;
+  else if(t.hasAttribute('data-edate')) ui.edit.date=t.value;
+  else if(t.hasAttribute('data-sessnote')){cur().note=t.value;save();}
   else if(t.hasAttribute('data-dayname')){curDay().name=t.value||'Untitled day';save();}
   else if(t.id==='f-sets'){const n=int(t.value);if(n>=1&&n<=12){$('#f-plan').innerHTML=planInputs(fitSets(readPlan(),n));}}
   else if(d.inc){const v=num(t.value);if(v>0){state.settings.increments[d.inc]=v;save();}}
@@ -1149,7 +1235,7 @@ document.addEventListener('keydown',ev=>{
   const t=ev.target;
   if(ev.key==='Enter'&&t.dataset&&t.dataset.w){ev.preventDefault();const r=document.querySelector(`[data-reps="${t.dataset.w}"]`);if(r)r.focus();return;}
   if(ev.key==='Enter'&&t.dataset&&t.dataset.reps){ev.preventDefault();const [ei,si]=t.dataset.reps.split(':').map(Number);
-    const s=state.active.entries[ei].sets[si];if(!s.done){A.tick({dataset:{ei,si}});}
+    const s=cur().entries[ei].sets[si];if(!ui.edit&&!s.done){A.tick({dataset:{ei,si}});}
     const nx=document.querySelector(`[data-reps="${ei}:${si+1}"]`);if(nx)nx.focus();}
 });
 document.addEventListener('toggle',ev=>{if(ev.target.hasAttribute&&ev.target.hasAttribute('data-glance')&&state.active){state.active.glanceOpen=ev.target.open;save();}},true);

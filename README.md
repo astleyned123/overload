@@ -60,6 +60,11 @@ It never changes them for you, so adjust the weight or reps whenever you're read
 
 **Stats** track the maximum weight used for each exercise, whatever the reps.
 
+## Fixing a past workout
+
+**Stats → History**, tap a workout, then **Edit**. You can change weights, reps, sets, exercises, notes, the name and the date.
+Your stats update when you save. You can also tap **Edit** on a finished day on the Train screen.
+
 ## Backups
 
 Settings → **Back up now** → **Share to Google Drive**. The app reminds you every 7 days.
@@ -69,6 +74,6 @@ Clearing Chrome's site data, or uninstalling the app, deletes your history. Keep
 
 ## Updating the app later
 
-1. In `sw.js`, change the version, e.g. `overload-v1.5.0`, to a new number (e.g. `overload-v1.5.1`).
+1. In `sw.js`, change the version, e.g. `overload-v1.6.0`, to a new number (e.g. `overload-v1.6.1`).
 2. Upload the changed files to the repo (same **Add file → Upload files** page) and commit.
 3. Open the app on your phone, close it, and open it again to get the new version. Your data is unaffected.
