@@ -1,13 +1,13 @@
 // Overload service worker — makes the app work offline.
 // When you upload a new version of the app, bump CACHE so phones pick it up.
-const CACHE = 'overload-v1.6.0';
+const CACHE = 'overload-v1.6.1';
 const ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
-  './icons/icon-192.png',
-  './icons/icon-512.png',
-  './icons/icon-maskable-512.png'
+  './icons/bar-192.png',
+  './icons/bar-512.png',
+  './icons/bar-maskable-512.png'
 ];
 
 self.addEventListener('install', e => {
