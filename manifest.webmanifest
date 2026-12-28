@@ -1,7 +1,7 @@
 {
   "name": "Overload — Lift Tracker",
   "short_name": "Overload",
-  "description": "Track your lifts and get weekly progressive overload targets.",
+  "description": "Track your weights, reps and statistics over time.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

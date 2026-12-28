@@ -1,13 +1,13 @@
 # Overload — Lift Tracker
 
-A progressive overload tracker that runs on your Android phone as a home-screen app.
+A weight training tracker that runs on your Android phone as a home-screen app.
 All your data stays on your phone.
 
 ## What's in this folder
 
 | File | What it does |
 |---|---|
-| `index.html` | The whole app (screens, progression logic, exercise library, statistics) |
+| `index.html` | The whole app (screens, exercise library, statistics) |
 | `manifest.webmanifest` | Lets Android install it as an app with an icon |
 | `sw.js` | Makes it work offline at the gym |
 | `icons/` | App icons |
@@ -48,25 +48,17 @@ The app needs to live at a web address so Chrome can install it. GitHub Pages do
 **Train** shows the week. Tap a day to see it. **Change** alters that one date only, and offers to swap two days
 if the workout is already planned later in the week. Cardio is logged with an activity, minutes and a note.
 
-## How the progression works (double progression)
+## Logging a workout
 
-Each exercise has one rep range, e.g. 3 × 6–10, and each set has its own weight, e.g. 40 / 60 / 80 kg.
-The **heaviest set** decides what happens next session, and all working sets move together:
+Each set has its own weight and reps, e.g. 40 / 60 / 80 kg. The app starts each workout from the weights you last used.
+It never changes them for you, so adjust the weight or reps whenever you're ready.
 
-- **Heaviest set hits the top of the range** → every working set goes up by the smallest jump
-  (barbell 1.25 kg; dumbbells, machines and cables 2.5 kg).
-- **Within the range** → same weights next time, aiming for one more rep.
-- **Below the bottom of the range** → same weights, try again.
-  If it happens **two sessions in a row**, every working set deloads by 10% (rounded down to your smallest jump).
+- **Grey reps** are from last time. Tap ✓ to log the same, or type over them.
+- **− / +** changes all working sets together.
+- **Warm-ups:** tap a set's number to switch it to a warm-up (W), or tap **+ Warm-up**. Warm-ups are logged but
+  don't count towards max weight, weekly sets or volume.
 
-If several sets share the heaviest weight (e.g. 60 / 60 / 60), all of them must hit the top of the range.
-
-**Warm-ups:** tap a set's number to switch it to a warm-up (W), or tap **+ Warm-up**. Warm-ups are logged but
-don't count towards progression, personal bests, weekly sets or volume, and their weight never changes by itself.
-
-**Stats** track the heaviest working set of each session.
-
-Tip: when logging, tapping ✓ on an empty set records the "aim" number. Type the real reps first if you got fewer.
+**Stats** track the maximum weight used for each exercise, whatever the reps.
 
 ## Backups
 
@@ -77,6 +69,6 @@ Clearing Chrome's site data, or uninstalling the app, deletes your history. Keep
 
 ## Updating the app later
 
-1. In `sw.js`, change the version, e.g. `overload-v1.4.0`, to a new number (e.g. `overload-v1.4.1`).
+1. In `sw.js`, change the version, e.g. `overload-v1.5.0`, to a new number (e.g. `overload-v1.5.1`).
 2. Upload the changed files to the repo (same **Add file → Upload files** page) and commit.
 3. Open the app on your phone, close it, and open it again to get the new version. Your data is unaffected.
