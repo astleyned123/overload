@@ -41,6 +41,13 @@ The app needs to live at a web address so Chrome can install it. GitHub Pages do
 
 > The repo is public, but it only contains the app's code. Your workouts are stored on your phone and never uploaded.
 
+## Your week
+
+**Program → Weekly plan** sets what each weekday usually is: a training day, cardio or rest. It repeats every week.
+
+**Train** shows the week. Tap a day to see it. **Change** alters that one date only, and offers to swap two days
+if the workout is already planned later in the week. Cardio is logged with an activity, minutes and a note.
+
 ## How the progression works (double progression)
 
 Each exercise has one rep range, e.g. 3 × 6–10, and each set has its own weight, e.g. 40 / 60 / 80 kg.
@@ -70,6 +77,6 @@ Clearing Chrome's site data, or uninstalling the app, deletes your history. Keep
 
 ## Updating the app later
 
-1. In `sw.js`, change the version, e.g. `overload-v1.3.0`, to a new number (e.g. `overload-v1.3.1`).
+1. In `sw.js`, change the version, e.g. `overload-v1.4.0`, to a new number (e.g. `overload-v1.4.1`).
 2. Upload the changed files to the repo (same **Add file → Upload files** page) and commit.
 3. Open the app on your phone, close it, and open it again to get the new version. Your data is unaffected.
