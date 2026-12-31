@@ -221,7 +221,8 @@ details.hist summary::-webkit-details-marker{display:none}
 .newmax b{background:#f7d560;color:#143d32;font:400 14px var(--display);padding:5px 10px;border-radius:8px;border:2px solid #143d32;white-space:nowrap}
 /* swiping between tabs: the next page slides over like a card while the old one shrinks back */
 html{touch-action:pan-y pinch-zoom}
-.swiping body{overflow-x:clip}
+/* Clip the moving page here. Without this, sliding it past the right edge makes the phone widen the whole layout mid-swipe */
+#stage{overflow-x:clip}
 .swiping #view{will-change:transform}
 #swipe{position:fixed;inset:0;z-index:4;overflow:hidden}
 #swipe[hidden]{display:none}
@@ -281,7 +282,7 @@ html{touch-action:pan-y pinch-zoom}
 </head>
 <body>
 <header><h1 id="title">Train</h1><span id="hdr" class="small muted"></span></header>
-<main id="view"></main>
+<div id="stage"><main id="view"></main></div>
 <nav id="nav">
   <button data-act="nav" data-tab="train"><svg viewBox="0 0 24 24"><path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12"/></svg>Train</button>
   <button data-act="nav" data-tab="progress"><svg viewBox="0 0 24 24"><path d="M3 20h18M6 16l4-5 3 3 5-7"/></svg>Stats</button>
@@ -301,7 +302,7 @@ html{touch-action:pan-y pinch-zoom}
    Overload — tracks weights, reps and statistics over time
    All data is stored on this device (localStorage).
    ============================================================ */
-const APP_VERSION = '1.13.0';
+const APP_VERSION = '1.13.1';
 const KEY = 'overload.v1';
 const DAY = 864e5;
 
@@ -683,12 +684,12 @@ function cardOpen(dir,to){
     const v=$('#view'); document.documentElement.classList.add('swiping');
     v.style.transformOrigin=`50% ${innerHeight/2-v.getBoundingClientRect().top}px`;
   }
-  card={dir,to,p:0,raf:0};
+  card={dir,to,p:0,raf:0,W:document.documentElement.clientWidth};
   const page=$('#swipe .page'); $('#swipe').hidden=!to;
   if(to){const m=page.firstChild; m.style.paddingTop=$('header').offsetHeight+29+'px'; m.innerHTML=pageHtml(to);}
 }
 function cardDraw(p){
-  const {dir,to}=card, W=innerWidth, v=$('#view'); card.p=p;
+  const {dir,to,W}=card, v=$('#view'); card.p=p;
   if(!to){v.style.transform=`translateX(${-dir*p*W*.22}px)`;return;}      // nothing further this way
   v.style.transform=`translateX(${-dir*p*W*.18}px) scale(${1-.07*p})`;
   $('#swipe .shade').style.opacity=.55*p;

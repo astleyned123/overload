@@ -1,6 +1,6 @@
 // Overload service worker — makes the app work offline.
 // When you upload a new version of the app, bump CACHE so phones pick it up.
-const CACHE = 'overload-v1.13.0';
+const CACHE = 'overload-v1.13.1';
 const ASSETS = [
   './',
   './index.html',
