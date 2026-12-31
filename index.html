@@ -219,6 +219,14 @@ details.hist summary::-webkit-details-marker{display:none}
 /* new max badge */
 .newmax{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:7px 0 2px}
 .newmax b{background:#f7d560;color:#143d32;font:400 14px var(--display);padding:5px 10px;border-radius:8px;border:2px solid #143d32;white-space:nowrap}
+/* swiping between tabs: the next page slides over like a card while the old one shrinks back */
+html{touch-action:pan-y pinch-zoom}
+.swiping body{overflow-x:clip}
+.swiping #view{will-change:transform}
+#swipe{position:fixed;inset:0;z-index:4;overflow:hidden}
+#swipe[hidden]{display:none}
+#swipe .shade{position:absolute;inset:0;background:#04140f;opacity:0}
+#swipe .page{position:absolute;inset:0;overflow:hidden;background:var(--bg);box-shadow:0 0 26px rgba(0,0,0,.55);will-change:transform}
 /* resume bar */
 #resume{position:fixed;left:10px;right:10px;bottom:calc(70px + env(safe-area-inset-bottom));max-width:540px;margin:0 auto;z-index:5;appearance:none;border:0;border-radius:14px;background:var(--brick);color:#fff;font:inherit;text-align:left;padding:10px 14px;display:flex;align-items:center;gap:12px;cursor:pointer;box-shadow:0 8px 20px rgba(4,26,20,.5)}
 #resume[hidden]{display:none}
@@ -281,6 +289,7 @@ details.hist summary::-webkit-details-marker{display:none}
   <button data-act="nav" data-tab="settings"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14 3h-4l-.5 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6A7 7 0 0 0 5 12c0 .4 0 .8.1 1.2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2L10 21h4l.5-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2z"/></svg>Settings</button>
 </nav>
 <div id="modal" hidden><div class="sheet" id="sheet"></div></div>
+<div id="swipe" aria-hidden="true" hidden><div class="shade"></div><div class="page"><main></main></div></div>
 <button id="resume" data-act="nav" data-tab="train" hidden></button>
 <div id="pad" hidden></div>
 <div id="toast"></div>
@@ -292,7 +301,7 @@ details.hist summary::-webkit-details-marker{display:none}
    Overload — tracks weights, reps and statistics over time
    All data is stored on this device (localStorage).
    ============================================================ */
-const APP_VERSION = '1.12.0';
+const APP_VERSION = '1.13.0';
 const KEY = 'overload.v1';
 const DAY = 864e5;
 
@@ -643,18 +652,106 @@ function resumeBar(){
 }
 setInterval(()=>{if(!document.hidden&&!$('#resume').hidden)resumeBar();},30000);
 function render(){
+  if(card) cardClose(false);
   padClose(); resumeBar();
-  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===ui.tab));
-  $('#title').textContent=(ui.tab==='train'&&state.active)?'Workout':TITLES[ui.tab];
-  $('#hdr').textContent=(ui.tab==='train'&&state.active)?'In progress':'';
+  showTab(ui.tab);
   document.documentElement.style.setProperty('--hd',$('header').offsetHeight+14+'px');
   const v=$('#view');
   if(ui.edit){$('#title').textContent='Edit workout';$('#hdr').textContent='';v.innerHTML=renderEdit();return;}
-  if(ui.tab==='train') v.innerHTML=state.active?renderSession():renderTrain();
-  else if(ui.tab==='progress') v.innerHTML=renderProgress();
-  else if(ui.tab==='program') v.innerHTML=ui.dayEdit?renderDayEdit():renderProgram();
-  else v.innerHTML=renderSettings();
+  v.innerHTML=pageHtml(ui.tab);
 }
+function pageHtml(tab){
+  if(tab==='train') return state.active?renderSession():renderTrain();
+  if(tab==='progress') return renderProgress();
+  if(tab==='program') return ui.dayEdit?renderDayEdit():renderProgram();
+  return renderSettings();
+}
+/* Title and highlighted button */
+function showTab(tab){
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));
+  const live=tab==='train'&&!!state.active;
+  $('#title').textContent=live?'Workout':TITLES[tab]; $('#hdr').textContent=live?'In progress':'';
+}
+
+/* ---------- Moving between tabs ---------- */
+const TABS=['train','progress','program','settings'];
+const calm=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+let card=null;      // the move under way: {dir, to, p, raf}
+function cardOpen(dir,to){
+  if(card&&card.dir===dir&&card.to===to) return;
+  if(!card){
+    const v=$('#view'); document.documentElement.classList.add('swiping');
+    v.style.transformOrigin=`50% ${innerHeight/2-v.getBoundingClientRect().top}px`;
+  }
+  card={dir,to,p:0,raf:0};
+  const page=$('#swipe .page'); $('#swipe').hidden=!to;
+  if(to){const m=page.firstChild; m.style.paddingTop=$('header').offsetHeight+29+'px'; m.innerHTML=pageHtml(to);}
+}
+function cardDraw(p){
+  const {dir,to}=card, W=innerWidth, v=$('#view'); card.p=p;
+  if(!to){v.style.transform=`translateX(${-dir*p*W*.22}px)`;return;}      // nothing further this way
+  v.style.transform=`translateX(${-dir*p*W*.18}px) scale(${1-.07*p})`;
+  $('#swipe .shade').style.opacity=.55*p;
+  $('#swipe .page').style.transform=`translateX(${dir*(1-p)*W}px)`;
+  showTab(p>=.5?to:ui.tab);
+}
+/* Finish the move: go=true lands on the new tab, false returns to the old one */
+function cardClose(go){
+  if(!card) return; const to=card.to; cancelAnimationFrame(card.raf); card=null;
+  if(go&&to){ui.tab=to;render();window.scrollTo(0,0);} else showTab(ui.tab);
+  const v=$('#view'); v.style.transform=v.style.transformOrigin='';
+  $('#swipe').hidden=true; $('#swipe main').innerHTML=''; document.documentElement.classList.remove('swiping');
+}
+function cardRun(go){
+  const c=card, from=c.p, end=go&&c.to?1:0, ms=110+210*Math.abs(end-from), t0=performance.now(); c.go=end===1;
+  const step=t=>{
+    if(card!==c) return;
+    const k=Math.min(1,Math.max(0,(t-t0)/ms)), e=1-(1-k)**3;
+    cardDraw(from+(end-from)*e);
+    if(k<1) c.raf=requestAnimationFrame(step); else cardClose(c.go);
+  };
+  c.raf=requestAnimationFrame(step);
+}
+/* Tapping the bottom bar uses the same move */
+function goTab(tab){
+  if(card) cardClose(card.go);
+  if(!leaveEdit()) return;
+  closeModal();
+  if(tab===ui.tab||calm()){ui.tab=tab;render();window.scrollTo(0,0);return;}
+  padClose(); cardOpen(TABS.indexOf(tab)>TABS.indexOf(ui.tab)?1:-1,tab); cardDraw(0); cardRun(true);
+}
+let sw=null;        // the finger: {id,x,y,t,on}
+const swNext=dir=>TABS[TABS.indexOf(ui.tab)+dir]||null;
+document.addEventListener('pointerdown',ev=>{
+  if(!ev.isPrimary){if(sw&&sw.on&&card)cardRun(false);sw=null;return;}      // second finger: pinch, not swipe
+  sw=null;
+  if(ev.pointerType==='mouse'||card||pad||drag||ui.edit||!$('#modal').hidden) return;
+  if(ev.clientX<24||ev.clientX>innerWidth-24) return;                        // leave the edges to Android's back gesture
+  if(ev.target.closest('nav,#pad,#modal,#resume,.chartbox,[data-grip],textarea,input:not(.num)')) return;
+  sw={id:ev.pointerId,x:ev.clientX,y:ev.clientY,t:ev.timeStamp,on:false,p:0,dir:1};
+});
+document.addEventListener('pointermove',ev=>{
+  if(!sw||ev.pointerId!==sw.id) return;
+  const dx=ev.clientX-sw.x, dy=ev.clientY-sw.y;
+  if(!sw.on){
+    if(Math.abs(dy)>10&&Math.abs(dy)>=Math.abs(dx)){sw=null;return;}
+    if(Math.abs(dx)<12||Math.abs(dx)<Math.abs(dy)*1.3) return;
+    if(pad||drag||card){sw=null;return;}
+    sw.on=true;
+  }
+  sw.dir=dx<0?1:-1; sw.p=Math.min(1,Math.abs(dx)/innerWidth);
+  if(calm()) return;
+  cardOpen(sw.dir,swNext(sw.dir)); cardDraw(sw.p);
+});
+function swEnd(ev,ok){
+  if(!sw||ev.pointerId!==sw.id) return; const q=sw; sw=null; if(!q.on) return;
+  const speed=q.p*innerWidth/Math.max(1,ev.timeStamp-q.t), go=ok&&!!swNext(q.dir)&&(q.p>.35||(speed>.4&&q.p>.08));
+  if(!card){if(go){ui.tab=swNext(q.dir);render();window.scrollTo(0,0);}return;}
+  cardRun(go);
+}
+document.addEventListener('pointerup',ev=>swEnd(ev,true));
+document.addEventListener('pointercancel',ev=>swEnd(ev,false));
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&card)cardClose(card.go);});
 
 /* ---------- Train ---------- */
 function needsBackup(){const s=state.settings;return state.sessions.length>0&&(!s.lastBackup||Date.now()-s.lastBackup>(+s.backupDays||7)*DAY);}
@@ -1455,7 +1552,7 @@ function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show'
 
 /* ---------- Actions ---------- */
 const A={
-  nav:t=>{if(!leaveEdit())return;ui.tab=t.dataset.tab;closeModal();render();window.scrollTo(0,0);},
+  nav:t=>goTab(t.dataset.tab),
   start:t=>{startSession(+t.dataset.i);render();window.scrollTo(0,0);},
   cal:t=>{ui.cal=t.dataset.k;ui.mo=0;render();},
   mo:t=>{ui.mo+=+t.dataset.d;render();},
