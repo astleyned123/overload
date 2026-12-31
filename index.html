@@ -155,11 +155,22 @@ details.hist summary::-webkit-details-marker{display:none}
 .setting{padding:8px 0}
 .setting input{width:90px}
 /* modal */
-#modal{position:fixed;inset:0;background:rgba(4,26,20,.72);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+#modal{position:fixed;inset:0;background:rgba(4,26,20,.72);z-index:20;display:flex;align-items:flex-end;justify-content:center;padding:var(--vt,0px) 0 var(--kb,0px)}
 #modal[hidden]{display:none}
-.sheet{background:var(--surface);width:100%;max-width:560px;max-height:90vh;overflow:auto;border-radius:18px 18px 0 0;padding:18px 16px calc(22px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.sheet{background:var(--surface);width:100%;max-width:560px;max-height:min(90vh,100%);overflow:auto;border-radius:18px 18px 0 0;padding:18px 16px calc(22px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.sheet.full{height:calc(100% - 28px - env(safe-area-inset-top));max-height:none;display:flex;flex-direction:column;overflow:hidden;padding-bottom:0}
+.kb .sheet.full{height:100%;border-radius:0;padding-top:calc(10px + env(safe-area-inset-top))}
+.kb .sheet.full .sheet-head{display:none}
+.finder{display:flex;gap:8px;align-items:center;flex:none}
+.finder input{flex:1;min-width:0}
+.finder .btn{display:none}
+.kb .finder .btn{display:block}
+.sheet.full .seg{margin:10px 0 0;flex:none}
+.results{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;margin:8px -16px 0;padding:0 16px calc(18px + env(safe-area-inset-bottom));border-top:1px solid var(--line)}
+.kb .results{padding-bottom:10px}
+.results .section-title{margin-top:14px}
 .sheet-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:10px}
-#toast{position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 14px;border-radius:10px;font-size:14px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s;z-index:30;max-width:90vw;text-align:center}
+#toast{position:fixed;left:50%;bottom:calc(var(--kb,0px) + 88px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 14px;border-radius:10px;font-size:14px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s;z-index:30;max-width:90vw;text-align:center}
 #toast.show{opacity:1}
 .empty{text-align:center;color:var(--muted);padding:26px 10px}
 </style>
@@ -183,7 +194,7 @@ details.hist summary::-webkit-details-marker{display:none}
    Overload — tracks weights, reps and statistics over time
    All data is stored on this device (localStorage).
    ============================================================ */
-const APP_VERSION = '1.7.0';
+const APP_VERSION = '1.8.0';
 const KEY = 'overload.v1';
 const DAY = 864e5;
 
@@ -746,24 +757,51 @@ function openPicker(mode,muscles,existing){
   ui.picker={mode,q:'',filter:(muscles&&muscles.length)?'day':'all',muscles:muscles||[],existing:existing||[]};
   renderPicker();
 }
+/* Search: every word has to match the name, muscle or equipment. Best name matches come first. */
+const SHORT={db:'dumbbell',bb:'barbell',ohp:'overhead press',rdl:'romanian deadlift',bw:'bodyweight'};
+const plain=t=>t.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+function searchEx(list,text){
+  const words=plain(text).split(' ').map(w=>SHORT[w]||w), q=words.join(' '), tight=q.replace(/ /g,'');
+  if(!q) return list;
+  const score=e=>{
+    const n=plain(e.name), all=`${n} ${plain(e.muscle)} ${plain(EQUIP_LABEL[e.equipment]||'')}`;
+    if(n.startsWith(q)) return 0;
+    if((' '+n).includes(' '+q)) return 1;
+    if(words.every(w=>(' '+n).includes(' '+w))) return 2;
+    if(n.replace(/ /g,'').includes(tight)) return 3;
+    return words.every(w=>all.includes(w))?4:9;
+  };
+  return list.map(e=>[score(e),e]).filter(x=>x[0]<9).sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+}
+function finder(attr,value){return `<div class="finder"><input type="search" ${attr} placeholder="Search exercises" value="${esc(value)}" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search" aria-label="Search exercises"><button class="btn sm ghost" data-act="close-modal">Close</button></div>`;}
 function renderPicker(){
   const P=ui.picker;
   openModal(`<div class="sheet-head"><h2>Add exercise</h2><button class="btn sm ghost" data-act="close-modal">Close</button></div>
-    <input type="search" data-pq placeholder="Search exercises" value="${esc(P.q)}" autocomplete="off">
-    ${P.muscles.length?`<div class="seg" style="margin-top:10px"><button class="${P.filter==='day'?'on':''}" data-act="pick-filter" data-f="day">Suggested</button><button class="${P.filter==='all'?'on':''}" data-act="pick-filter" data-f="all">All muscles</button></div>`:''}
-    <div id="pickList">${pickerList()}</div>
-    <button class="btn block" data-act="new-custom">+ Create custom exercise</button>`);
+    ${finder('data-pq',P.q)}
+    <div class="seg" id="pickSeg"></div>
+    <div class="results" id="pickList"></div>`,true);
+  fillPicker();
+}
+function fillPicker(){
+  const P=ui.picker, seg=$('#pickSeg');
+  seg.hidden=!P.muscles.length||!!P.q.trim(); seg.style.display=seg.hidden?'none':'';
+  seg.innerHTML=[['day','Suggested'],['all','All muscles']].map(([k,l])=>`<button class="${P.filter===k?'on':''}" data-act="pick-filter" data-f="${k}">${l}</button>`).join('');
+  $('#pickList').innerHTML=pickerList(); $('#pickList').scrollTop=0;
 }
 function pickerList(){
-  const P=ui.picker,q=P.q.trim().toLowerCase();
+  const P=ui.picker, q=P.q.trim();
   let list=allEx().filter(e=>!state.hiddenLib.includes(e.id));
-  if(q) list=list.filter(e=>e.name.toLowerCase().includes(q)||e.muscle.toLowerCase().includes(q));
-  else if(P.filter==='day') list=list.filter(e=>P.muscles.includes(e.muscle));
-  const groups=MUSCLES.map(m=>[m,list.filter(e=>e.muscle===m)]).filter(g=>g[1].length);
-  if(!groups.length) return `<div class="empty small">No matches — create it as a custom exercise.</div>`;
-  return groups.map(([m,es])=>`<div class="section-title">${esc(m)}</div>`+es.map(e=>`<button class="pick" data-act="pick" data-id="${esc(e.id)}">
-    <span>${esc(e.name)}${e.custom?' <span class="chip">custom</span>':''}<div class="small muted">${EQUIP_LABEL[e.equipment]} · ${e.repMin}–${e.repMax} reps</div></span>
-    ${P.existing.includes(e.id)?'<span class="added">Added</span>':'<span class="muted">＋</span>'}</button>`).join('')).join('');
+  const row=e=>`<button class="pick" data-act="pick" data-id="${esc(e.id)}">
+    <span>${esc(e.name)}${e.custom?' <span class="chip">custom</span>':''}<div class="small muted">${q?esc(e.muscle)+' · ':''}${EQUIP_LABEL[e.equipment]} · ${e.repMin}–${e.repMax} reps</div></span>
+    ${P.existing.includes(e.id)?'<span class="added">Added</span>':'<span class="muted">＋</span>'}</button>`;
+  if(q){
+    list=searchEx(list,q);
+    return (list.length?list.map(row).join(''):`<div class="small muted" style="padding:14px 2px 4px">No exercises match “${esc(q)}”.</div>`)
+      +`<button class="btn block" data-act="new-custom">+ Create “${esc(q)}”</button>`;
+  }
+  if(P.filter==='day') list=list.filter(e=>P.muscles.includes(e.muscle));
+  return MUSCLES.map(m=>[m,list.filter(e=>e.muscle===m)]).filter(g=>g[1].length).map(([m,es])=>`<div class="section-title">${esc(m)}</div>`+es.map(row).join('')).join('')
+    +`<button class="btn block" data-act="new-custom">+ Create custom exercise</button>`;
 }
 function pickExercise(id){
   const P=ui.picker; const ex=getEx(id);
@@ -783,7 +821,7 @@ function pickExercise(id){
 }
 function openCustomForm(){
   openModal(`<div class="sheet-head"><h2>Custom exercise</h2></div>
-    <label class="field"><span>Name</span><input id="c-name" placeholder="e.g. Landmine Press" autocomplete="off"></label>
+    <label class="field"><span>Name</span><input id="c-name" placeholder="e.g. Landmine Press" autocomplete="off" value="${ui.picker?esc(ui.picker.q.trim()):''}"></label>
     <div class="grid3" style="grid-template-columns:1fr 1fr">
       <label class="field"><span>Muscle group</span><select id="c-m">${MUSCLES.map(m=>`<option${ui.picker&&ui.picker.muscles[0]===m?' selected':''}>${m}</option>`).join('')}</select></label>
       <label class="field"><span>Equipment</span><select id="c-e">${EQUIP.map(k=>`<option value="${k}">${EQUIP_LABEL[k]}</option>`).join('')}</select></label></div>
@@ -1073,16 +1111,18 @@ function renderSettings(){
     <div class="small muted" style="text-align:center;margin-top:14px">Overload v${APP_VERSION} · data stored on this phone only</div>`;
 }
 function openLibManage(){
-  const q=(ui.libQ||'').toLowerCase();
-  const list=allEx().filter(e=>!q||e.name.toLowerCase().includes(q)||e.muscle.toLowerCase().includes(q));
   openModal(`<div class="sheet-head"><div><h2>Exercise library</h2><div class="small muted">Hidden exercises won't appear when adding exercises.</div></div><button class="btn sm ghost" data-act="close-modal">Close</button></div>
-    <input type="search" data-libq placeholder="Search" value="${esc(ui.libQ||'')}" autocomplete="off">
-    <div id="libList">${MUSCLES.map(m=>{const es=list.filter(e=>e.muscle===m);if(!es.length)return'';
-      return `<div class="section-title">${m}</div>`+es.map(e=>{const hidden=state.hiddenLib.includes(e.id);
-        return `<div class="li"><span class="grow${hidden?' muted':''}">${esc(e.name)}${e.custom?' <span class="chip">custom</span>':''}</span>
-        ${e.custom?`<button class="btn sm ghost danger" data-act="lib-del" data-id="${esc(e.id)}">Delete</button>`:''}
-        <button class="btn sm" data-act="lib-toggle" data-id="${esc(e.id)}">${hidden?'Show':'Hide'}</button></div>`;}).join('');}).join('')}</div>`);
+    ${finder('data-libq',ui.libQ||'')}<div class="results" id="libList">${libList()}</div>`,true);
 }
+function libList(){
+  const q=(ui.libQ||'').trim(), row=e=>{const hidden=state.hiddenLib.includes(e.id);
+    return `<div class="li"><span class="grow${hidden?' muted':''}">${esc(e.name)}${e.custom?' <span class="chip">custom</span>':''}</span>
+    ${e.custom?`<button class="btn sm ghost danger" data-act="lib-del" data-id="${esc(e.id)}">Delete</button>`:''}
+    <button class="btn sm" data-act="lib-toggle" data-id="${esc(e.id)}">${hidden?'Show':'Hide'}</button></div>`;};
+  if(q){const l=searchEx(allEx(),q);return l.map(row).join('')||`<div class="small muted" style="padding:14px 2px">No exercises match “${esc(q)}”.</div>`;}
+  return MUSCLES.map(m=>{const es=allEx().filter(e=>e.muscle===m);return es.length?`<div class="section-title">${m}</div>`+es.map(row).join(''):'';}).join('');
+}
+function fillLib(){const l=$('#libList'),y=l.scrollTop;l.innerHTML=libList();l.scrollTop=y;}
 
 /* ---------- Backup / export ---------- */
 function stamp(){return ymd(Date.now());}
@@ -1130,7 +1170,18 @@ async function importFile(f){
 }
 
 /* ---------- Modal / toast ---------- */
-function openModal(html){$('#sheet').innerHTML=html;$('#modal').hidden=false;$('#sheet').scrollTop=0;}
+function openModal(html,full){$('#sheet').classList.toggle('full',!!full);$('#sheet').innerHTML=html;$('#modal').hidden=false;$('#sheet').scrollTop=0;fitKeyboard();}
+/* The on-screen keyboard covers the page without resizing it, so keep pop-ups inside the part still showing */
+function fitKeyboard(){
+  const vv=window.visualViewport, root=document.documentElement; if(!vv) return;
+  const full=$('#modal').hidden?innerHeight:$('#modal').offsetHeight, zoomed=vv.scale>1.01;
+  const kb=zoomed?0:Math.max(0,Math.round(full-vv.height-vv.offsetTop)), was=root.classList.contains('kb'), on=kb>120;
+  root.style.setProperty('--kb',kb+'px'); root.style.setProperty('--vt',(zoomed?0:Math.round(vv.offsetTop))+'px');
+  root.classList.toggle('kb',on);
+  const f=document.activeElement;
+  if(on&&!was&&f&&!$('#modal').hidden&&!$('#sheet').classList.contains('full')&&$('#sheet').contains(f)) f.scrollIntoView({block:'nearest'});
+}
+if(window.visualViewport) for(const n of ['resize','scroll']) visualViewport.addEventListener(n,fitKeyboard);
 function closeModal(){$('#modal').hidden=true;$('#sheet').innerHTML='';ui.picker=null;}
 let toastT;
 function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('show'),2600);}
@@ -1224,7 +1275,7 @@ const A={
   'item-remove':()=>{const d=curDay(),it=d.items[ui.itemIdx];if(!confirm(`Remove ${getEx(it.exId).name} from ${d.name}? (Hiding keeps it handy instead.)`))return;
     d.items.splice(ui.itemIdx,1);closeModal();save();render();},
   pick:t=>pickExercise(t.dataset.id),
-  'pick-filter':t=>{ui.picker.filter=t.dataset.f;renderPicker();},
+  'pick-filter':t=>{ui.picker.filter=t.dataset.f;fillPicker();},
   'new-custom':()=>openCustomForm(),
   'custom-cancel':()=>{ui.picker?renderPicker():closeModal();},
   'save-custom':()=>{const name=$('#c-name').value.trim(),mn=int($('#c-min').value),mx=int($('#c-max').value);
@@ -1233,7 +1284,7 @@ const A={
     state.custom.push(ex);save();
     if(ui.picker)pickExercise(ex.id);else{closeModal();render();toast(`Created ${name}`);}},
   'lib-manage':()=>{ui.libQ='';openLibManage();},
-  'lib-toggle':t=>{const id=t.dataset.id,h=state.hiddenLib;const i=h.indexOf(id);if(i>=0)h.splice(i,1);else h.push(id);save();const st=$('#sheet').scrollTop;openLibManage();$('#sheet').scrollTop=st;render();},
+  'lib-toggle':t=>{const id=t.dataset.id,h=state.hiddenLib;const i=h.indexOf(id);if(i>=0)h.splice(i,1);else h.push(id);save();fillLib();render();},
   'lib-del':t=>{const id=t.dataset.id,ex=getEx(id);
     const used=state.sessions.some(s=>s.entries.some(e=>e.exId===id));
     if(used){toast('This exercise has history — hide it instead');return;}
@@ -1296,12 +1347,13 @@ document.addEventListener('input',ev=>{
   else if(t.hasAttribute('data-dayname')){curDay().name=t.value||'Untitled day';save();}
   else if(t.id==='f-sets'){const n=int(t.value);if(n>=1&&n<=12){$('#f-plan').innerHTML=planInputs(fitSets(readPlan(),n));}}
   else if(d.inc){const v=num(t.value);if(v>0){state.settings.increments[d.inc]=v;save();}}
-  else if(t.hasAttribute('data-pq')){ui.picker.q=t.value;$('#pickList').innerHTML=pickerList();}
-  else if(t.hasAttribute('data-libq')){ui.libQ=t.value;const st=t.selectionStart;openLibManage();const n=$('[data-libq]');n.focus();n.setSelectionRange(st,st);}
+  else if(t.hasAttribute('data-pq')){ui.picker.q=t.value;fillPicker();}
+  else if(t.hasAttribute('data-libq')){ui.libQ=t.value;fillLib();$('#libList').scrollTop=0;}
 });
 // Entering reps then hitting "next/enter" ticks the set
 document.addEventListener('keydown',ev=>{
   const t=ev.target;
+  if(ev.key==='Enter'&&t.type==='search'){ev.preventDefault();t.blur();return;}
   if(ev.key==='Enter'&&t.dataset&&t.dataset.w){ev.preventDefault();const r=document.querySelector(`[data-reps="${t.dataset.w}"]`);if(r)r.focus();return;}
   if(ev.key==='Enter'&&t.dataset&&t.dataset.reps){ev.preventDefault();const [ei,si]=t.dataset.reps.split(':').map(Number);
     const s=cur().entries[ei].sets[si];if(!ui.edit&&!s.done){A.tick({dataset:{ei,si}});}
