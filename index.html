@@ -250,6 +250,9 @@ details.hist summary::-webkit-details-marker{display:none}
 .stats .stat:nth-child(2){background:#c4421d;color:#fff}
 .stats .stat:nth-child(3){background:#8fd0e8}
 .stats .stat *{color:inherit}
+/* month totals match the calendar: yellow weights, blue cardio, plain for last month */
+.stats.montot .stat:nth-child(2){background:#8fd0e8;color:#143d32}
+.stats.montot .stat:nth-child(3){background:#f7efcd}
 .empty{text-align:center;color:var(--muted);padding:26px 10px}
 </style>
 </head>
@@ -273,7 +276,7 @@ details.hist summary::-webkit-details-marker{display:none}
    Overload — tracks weights, reps and statistics over time
    All data is stored on this device (localStorage).
    ============================================================ */
-const APP_VERSION = '1.10.0';
+const APP_VERSION = '1.10.1';
 const KEY = 'overload.v1';
 const DAY = 864e5;
 
@@ -672,7 +675,7 @@ function renderMonth(){
   const stat=(a,b,t)=>`<div class="stat"><span class="small muted">${a}</span><b>${b}</b><span class="small muted">${t}</span></div>`, ses=k=>k===1?'session':'sessions';
   return `<div class="card"><div class="row between" style="margin-bottom:12px"><button class="iconbtn" data-act="mo" data-d="-1" aria-label="Previous month">‹</button><b class="dayname">${name}</b><button class="iconbtn" data-act="mo" data-d="1" aria-label="Next month">›</button></div>
     <div class="mon">${c}</div><div class="monkey"><span><i style="background:#f7d560"></i>Weights</span><span><i style="background:var(--stripe3)"></i>Cardio</span></div></div>
-    <div class="stats">${stat('Weights',list.length-cardio,ses(list.length-cardio))}${stat('Cardio',cardio,ses(cardio))}${stat(prev.toLocaleDateString('en-AU',{month:'long'}),last,'in total')}</div>
+    <div class="stats montot">${stat('Weights',list.length-cardio,ses(list.length-cardio))}${stat('Cardio',cardio,ses(cardio))}${stat(prev.toLocaleDateString('en-AU',{month:'long'}),last,'in total')}</div>
     <div class="small muted" style="text-align:center">Tap a day to open it.</div>${ui.mo?'<button class="btn block" data-act="mo-now">Back to this month</button>':''}`;
 }
 function dayDetail(d){
