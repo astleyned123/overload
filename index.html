@@ -302,7 +302,7 @@ html{touch-action:pan-y pinch-zoom}
    Overload — tracks weights, reps and statistics over time
    All data is stored on this device (localStorage).
    ============================================================ */
-const APP_VERSION = '1.13.1';
+const APP_VERSION = '1.13.2';
 const KEY = 'overload.v1';
 const DAY = 864e5;
 
@@ -799,7 +799,7 @@ function renderMonth(){
   const inMonth=d=>state.sessions.filter(s=>{const x=new Date(s.date);return x.getFullYear()===d.getFullYear()&&x.getMonth()===d.getMonth();});
   const list=inMonth(first); list.forEach(s=>(by[new Date(s.date).getDate()]=by[new Date(s.date).getDate()]||new Set()).add(isCardio(s)?'C':'L'));
   const cardio=list.filter(isCardio).length, last=inMonth(prev).length, today=ymd(Date.now());
-  const name=first.toLocaleDateString('en-AU',{month:'long',...(y!==now.getFullYear()?{year:'numeric'}:{})});
+  const name=first.toLocaleDateString('en-AU',{month:'long',year:'numeric'});
   let c=WD.map(d=>`<span class="wd">${d.slice(0,3)}</span>`).join('')+'<span></span>'.repeat(wdIdx(first.getTime()));
   for(let i=1;i<=n;i++){const ts=new Date(y,m,i).getTime(), k=[...(by[i]||[])];
     c+=`<button class="${k.join(' ')}${ymd(ts)===today?' now':''}" data-act="mon-day" data-ts="${ts}" aria-label="${fmtDate(ts)}${k.includes('L')?', weights':''}${k.includes('C')?', cardio':''}">${i}</button>`;}
