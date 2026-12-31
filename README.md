@@ -58,7 +58,7 @@ It never changes them for you, so adjust the weight or reps whenever you're read
 - **Number pad:** tap a weight or reps box. **Next** moves on, **Log set** ticks the set, **Same** repeats last time.
 - **− / +** changes all working sets together.
 - **Warm-ups:** tap a set's number to switch it to a warm-up (W), or tap **+ Warm-up**. Warm-ups are logged but
-  don't count towards max weight, weekly sets or volume.
+  don't count towards max weight, weekly sets.
 
 **Stats** track the maximum weight used for each exercise, whatever the reps.
 
@@ -76,6 +76,6 @@ Clearing Chrome's site data, or uninstalling the app, deletes your history. Keep
 
 ## Updating the app later
 
-1. In `sw.js`, change the version, e.g. `overload-v1.10.1`, to a new number (e.g. `overload-v1.10.2`).
+1. In `sw.js`, change the version, e.g. `overload-v1.11.0`, to a new number (e.g. `overload-v1.11.1`).
 2. Upload the changed files to the repo (same **Add file → Upload files** page) and commit.
 3. Open the app on your phone, close it, and open it again to get the new version. Your data is unaffected.
