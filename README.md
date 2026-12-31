@@ -54,7 +54,7 @@ Each set has its own weight and reps, e.g. 40 / 60 / 80 kg. The app starts each 
 It never changes them for you, so adjust the weight or reps whenever you're ready.
 
 - **Grey reps** are from last time. Tap ✓ to log the same, or type over them.
-- **One exercise at a time:** finished exercises fold to one line and the next one opens. Tap any line to open it.
+- **One exercise at a time:** finished exercises move to the list pinned at the top and the next one opens. Tap any exercise to open it.
 - **Number pad:** tap a weight or reps box. **Next** moves on, **Log set** ticks the set, **Same** repeats last time.
 - **− / +** changes all working sets together.
 - **Warm-ups:** tap a set's number to switch it to a warm-up (W), or tap **+ Warm-up**. Warm-ups are logged but
@@ -76,6 +76,6 @@ Clearing Chrome's site data, or uninstalling the app, deletes your history. Keep
 
 ## Updating the app later
 
-1. In `sw.js`, change the version, e.g. `overload-v1.9.0`, to a new number (e.g. `overload-v1.9.1`).
+1. In `sw.js`, change the version, e.g. `overload-v1.9.1`, to a new number (e.g. `overload-v1.9.2`).
 2. Upload the changed files to the repo (same **Add file → Upload files** page) and commit.
 3. Open the app on your phone, close it, and open it again to get the new version. Your data is unaffected.

@@ -88,13 +88,19 @@ label.field>span{display:block;font-size:13px;color:var(--muted);margin-bottom:4
 .wkrow{display:grid;grid-template-columns:96px 22px 1fr;gap:8px;align-items:center;padding:5px 0}
 button:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 /* focused workout */
+#wprog{position:sticky;top:var(--hd,67px);z-index:4;background:var(--bg);margin:-14px -14px 12px;padding:12px 14px 10px;box-shadow:0 8px 10px -6px rgba(4,26,20,.55)}
+.donelist{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}
+.donelist button{appearance:none;border:1px solid transparent;border-radius:8px;background:var(--surface2);color:var(--text);font:600 12.5px Karla,system-ui,sans-serif;letter-spacing:-.1px;height:32px;padding:0 6px;display:flex;align-items:center;gap:6px;min-width:0;cursor:pointer;text-align:left}
+.donelist button.open{border-color:var(--accent)}
+.donelist b{color:#fff;background:var(--brick);border-radius:5px;width:17px;height:17px;font-size:11px;display:grid;place-items:center;flex:none}
+.donelist span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.padon .donelist{display:none}
 .wtop{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:0 2px}
-.prog{display:flex;gap:4px;margin:10px 0 12px}
+.prog{display:flex;gap:4px;margin:9px 0 0}
 .prog i{flex:1;height:8px;border-radius:4px;background:var(--surface2);overflow:hidden}
 .prog i::after{content:"";display:block;height:100%;width:var(--f);background:var(--accent);transition:width .2s}
 .exline{appearance:none;font:inherit;color:var(--text);text-align:left;width:100%;border:0;display:flex;align-items:center;gap:12px;padding:12px 14px;margin-bottom:8px;cursor:pointer}
 .exline .mark{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;flex:none;background:var(--surface2);color:var(--muted);font-weight:700}
-.exline.ok .mark{background:var(--brick);color:#fff}
 .exhead{cursor:pointer}
 .fold{color:var(--muted);flex:none}
 /* number pad */
@@ -238,7 +244,7 @@ details.hist summary::-webkit-details-marker{display:none}
    Overload — tracks weights, reps and statistics over time
    All data is stored on this device (localStorage).
    ============================================================ */
-const APP_VERSION = '1.9.0';
+const APP_VERSION = '1.9.1';
 const KEY = 'overload.v1';
 const DAY = 864e5;
 
@@ -574,6 +580,7 @@ function render(){
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.tab===ui.tab));
   $('#title').textContent=(ui.tab==='train'&&state.active)?'Workout':TITLES[ui.tab];
   $('#hdr').textContent=(ui.tab==='train'&&state.active)?'In progress':'';
+  document.documentElement.style.setProperty('--hd',$('header').offsetHeight+14+'px');
   const v=$('#view');
   if(ui.edit){$('#title').textContent='Edit workout';$('#hdr').textContent='';v.innerHTML=renderEdit();return;}
   if(ui.tab==='train') v.innerHTML=state.active?renderSession():renderTrain();
@@ -796,12 +803,21 @@ function openNext(a,after=-1){
 function progressHtml(a){
   const n=a.entries.length, d=a.entries.filter(entDone).length;
   return `<div class="wtop"><span class="dayname">${esc(a.dayName)}</span><span class="small muted">${n?(d===n?'All done':`${d} of ${n} exercises done`):''}</span></div>
-    <div class="prog" aria-hidden="true">${a.entries.map(e=>`<i style="--f:${Math.round(e.sets.filter(s=>s.done).length/(e.sets.length||1)*100)}%"></i>`).join('')}</div>`;
+    <div class="prog" aria-hidden="true">${a.entries.map(e=>`<i style="--f:${Math.round(e.sets.filter(s=>s.done).length/(e.sets.length||1)*100)}%"></i>`).join('')}</div>${d?`<div class="donelist">${a.entries.map((e,i)=>entDone(e)?`<button class="${e.open?'open':''}" data-act="ent-toggle" data-ei="${i}" aria-expanded="${!!e.open}" aria-label="${esc(getEx(e.exId).name)}, done. Tap to ${e.open?'close':'open'}."><b>✓</b><span>${esc(getEx(e.exId).name)}</span></button>`:'').join('')}</div>`:''}`;
+}
+/* Bring an exercise to just below the pinned status area */
+function scrollToEntry(i){
+  const el=i>=0?document.getElementById('ent-'+i):document.querySelector('[data-act=finish]'); if(!el) return;
+  const r=el.getBoundingClientRect(), top=$('header').offsetHeight+15+$('#wprog').offsetHeight+12;
+  if(i<0&&r.top>top&&r.bottom<innerHeight-$('#nav').offsetHeight) return;
+  scrollTo({top:Math.max(0,r.top+scrollY-(i>=0?top:innerHeight/2)),behavior:'smooth'});
 }
 function lineCard(e,ei){
-  const ok=entDone(e), done=e.sets.filter(s=>s.done&&!s.warm), work=e.sets.filter(s=>!s.warm), p=state.progress[e.exId];
-  const txt=done.length?fmtSets({sets:done.map(s=>s.reps),weights:done.map(s=>+s.w)})+(ok?'':`, ${done.length} of ${work.length} sets`):`${work.length} set${work.length===1?'':'s'}${p?', '+fmtPlan(p):''}`;
-  return `<button class="card exline${ok?' ok':''}" id="ent-${ei}" data-act="ent-toggle" data-ei="${ei}" aria-expanded="false"><span class="mark">${ok?'✓':ei+1}</span>
+  // Finished exercises live in the pinned list at the top
+  if(entDone(e)) return `<div id="ent-${ei}" hidden></div>`;
+  const done=e.sets.filter(s=>s.done&&!s.warm), work=e.sets.filter(s=>!s.warm), p=state.progress[e.exId];
+  const txt=done.length?fmtSets({sets:done.map(s=>s.reps),weights:done.map(s=>+s.w)})+`, ${done.length} of ${work.length} sets`:`${work.length} set${work.length===1?'':'s'}${p?', '+fmtPlan(p):''}`;
+  return `<button class="card exline" id="ent-${ei}" data-act="ent-toggle" data-ei="${ei}" aria-expanded="false"><span class="mark">${ei+1}</span>
     <span class="grow"><b>${esc(getEx(e.exId).name)}</b><span class="small muted" style="display:block">${txt}</span></span><span class="fold">▾</span></button>`;
 }
 /* When the last set is ticked: fold the exercise away and open the next one */
@@ -812,8 +828,7 @@ function afterTick(ei){
   setTimeout(()=>{
     if(state.active!==a||ui.edit||ui.tab!=='train'||!e.open||!entDone(e)||!a.entries.includes(e)) return;
     e.open=false; const i=openNext(a,a.entries.indexOf(e)); save(); render();
-    const el=i>=0?document.getElementById('ent-'+i):document.querySelector('[data-act=finish]');
-    if(el) scrollTo({top:Math.max(0,el.getBoundingClientRect().top+scrollY-(i>=0?$('header').offsetHeight+27:innerHeight/2)),behavior:'smooth'});
+    scrollToEntry(i);
   },450);
 }
 function entryCard(e,ei){
@@ -1291,11 +1306,13 @@ function padOpen(el){
       x==='go'?`<button class="go" data-pad="go">${w||ui.edit?'Next':'Log set'}</button>`:x==='hide'?'<button data-pad="hide">Hide</button>':
       `<button class="d" data-pad="k${x}"${x==='.'&&!w?' disabled':''}${x==='.'?' aria-label="Decimal point"':''}>${x}</button>`).join('')}</div></div>`;
   $('#pad').hidden=false;
+  const wp=$('#wprog'), dl=wp&&wp.querySelector('.donelist');
+  if(dl&&dl.offsetHeight) wp.style.marginBottom=12+dl.offsetHeight+10+'px';
   const root=document.documentElement; root.style.setProperty('--pad',$('#pad').offsetHeight+'px'); root.classList.add('padon');
-  const r=el.closest('.setrow').getBoundingClientRect(), low=innerHeight-$('#pad').offsetHeight-14, high=$('header').offsetHeight+24;
+  const r=el.closest('.setrow').getBoundingClientRect(), low=innerHeight-$('#pad').offsetHeight-14, high=$('header').offsetHeight+24+(wp?wp.offsetHeight:0);
   if(r.bottom>low) scrollBy(0,r.bottom-low+Math.min(54,Math.max(0,r.top-high-(r.bottom-low)))); else if(r.top<high) scrollBy(0,r.top-high);
 }
-function padClose(){if(!pad)return;pad=null;$('#pad').hidden=true;document.documentElement.classList.remove('padon');}
+function padClose(){if(!pad)return;pad=null;$('#pad').hidden=true;document.documentElement.classList.remove('padon');if($('#wprog'))$('#wprog').style.marginBottom='';}
 const padInput=()=>pad&&document.querySelector(`[data-${pad.w?'w':'reps'}="${pad.ei}:${pad.si}"]`);
 function padKey(k){
   const el=padInput(); if(!el){padClose();return;}
@@ -1391,7 +1408,7 @@ const A={
     }
     s.done=!s.done; save(); rerenderEntry(ei); afterTick(ei); if(s.done&&navigator.vibrate)navigator.vibrate(12);},
   'w-inc':t=>adjW(+t.dataset.ei,1),'w-dec':t=>adjW(+t.dataset.ei,-1),
-  'ent-toggle':t=>{const e=state.active.entries[+t.dataset.ei];e.open=!e.open;save();rerenderEntry(+t.dataset.ei);},
+  'ent-toggle':t=>{const e=state.active.entries[+t.dataset.ei];e.open=!e.open;save();rerenderEntry(+t.dataset.ei);if(e.open&&entDone(e))scrollToEntry(+t.dataset.ei);},
   'set-add':t=>{const e=cur().entries[+t.dataset.ei];e.sets.push({w:'',reps:'',done:false,warm:false});save();rerenderEntry(+t.dataset.ei);},
   'warm-add':t=>{const e=cur().entries[+t.dataset.ei],n=e.sets.filter(s=>s.warm).length;e.sets.splice(n,0,{w:'',reps:'',done:false,warm:true});save();rerenderEntry(+t.dataset.ei);},
   warm:t=>{const e=cur().entries[+t.dataset.ei],i=+t.dataset.si,s=e.sets[i];
