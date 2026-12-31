@@ -92,15 +92,15 @@ button:focus-visible,select:focus-visible{outline:2px solid var(--accent);outlin
 .donelist{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:10px}
 .donelist button{appearance:none;border:1px solid transparent;border-radius:8px;background:var(--surface2);color:var(--text);font:600 12.5px Karla,system-ui,sans-serif;letter-spacing:-.1px;height:32px;padding:0 6px;display:flex;align-items:center;gap:6px;min-width:0;cursor:pointer;text-align:left}
 .donelist button.open{border-color:var(--accent)}
-.donelist b{color:#fff;background:var(--brick);border-radius:5px;width:17px;height:17px;font-size:11px;display:grid;place-items:center;flex:none}
+.donelist b{color:#0a2a21;background:var(--mc);border-radius:5px;width:17px;height:17px;font-size:11px;display:grid;place-items:center;flex:none}
 .donelist span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .padon .donelist{display:none}
 .wtop{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:0 2px}
 .prog{display:flex;gap:4px;margin:9px 0 0}
 .prog i{flex:1;height:8px;border-radius:4px;background:var(--surface2);overflow:hidden}
-.prog i::after{content:"";display:block;height:100%;width:var(--f);background:var(--accent);transition:width .2s}
+.prog i::after{content:"";display:block;height:100%;width:var(--f);background:var(--mc);transition:width .2s}
 .exline{appearance:none;font:inherit;color:var(--text);text-align:left;width:100%;border:0;display:flex;align-items:center;gap:12px;padding:12px 14px;margin-bottom:8px;cursor:pointer}
-.exline .mark{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;flex:none;background:var(--surface2);color:var(--muted);font-weight:700}
+.exline .mark{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;flex:none;background:var(--mc);color:#0a2a21;font-weight:700}
 .exhead{cursor:pointer}
 .fold{color:var(--muted);flex:none}
 /* number pad */
@@ -124,9 +124,9 @@ input[data-w],input[data-reps]{caret-color:transparent}
 .mon{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;text-align:center}
 .mon .wd{font-size:12px;color:var(--muted)}
 .mon button{appearance:none;border:0;height:44px;border-radius:9px;background:var(--surface2);color:var(--text);font:600 14px Karla,system-ui,sans-serif;padding:0;cursor:pointer}
-.mon .L{background:var(--accent);color:var(--accent-ink)}
-.mon .C{background:var(--stripe3);color:var(--accent-ink)}
-.mon .L.C{background:linear-gradient(135deg,var(--accent) 50%,var(--stripe3) 50%)}
+.mon .L{background:#f7d560;color:#143d32}
+.mon .C{background:var(--stripe3);color:#143d32}
+.mon .L.C{background:linear-gradient(135deg,#f7d560 50%,var(--stripe3) 50%)}
 .mon .now{box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--stripe2)}
 .monkey{display:flex;gap:16px;margin-top:12px;font-size:13px;color:var(--muted)}
 .monkey i{display:inline-block;width:12px;height:12px;border-radius:4px;margin-right:6px;vertical-align:-1px}
@@ -134,8 +134,8 @@ input[data-w],input[data-reps]{caret-color:transparent}
 .chartbox{position:relative}
 .chartbox svg{touch-action:pan-y;cursor:pointer;border-radius:8px}
 .chartbox svg:focus{outline:none}
-.tip{position:absolute;top:0;max-width:62%;background:var(--text);color:#0f4a3c;border-radius:9px;padding:7px 10px;font-size:13px;line-height:1.3;pointer-events:none;box-shadow:0 4px 12px rgba(4,26,20,.4)}
-.tip b{display:block;font-size:15px}
+.tip{position:absolute;top:0;max-width:62%;background:#0f4a3c;color:#f3f7e8;border-radius:9px;padding:7px 10px;font-size:13px;line-height:1.3;pointer-events:none;box-shadow:0 4px 12px rgba(4,26,20,.4)}
+.tip b{display:block;font-size:15px;color:#f7d560}
 /* session */
 .status{font-size:12px;font-weight:700;padding:4px 8px;border-radius:7px;white-space:nowrap}
 .status.hold{background:var(--surface2);color:var(--muted)}
@@ -189,7 +189,7 @@ input.num::placeholder{font-family:Karla,system-ui,sans-serif;font-weight:600}
 .seg button{flex:1;border:0;background:none;color:var(--muted);padding:8px 0;border-radius:9px;font:inherit;font-size:14px;font-weight:600}
 .seg button.on{background:var(--surface);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.3)}
 .bar{height:10px;background:var(--surface2);border-radius:6px;overflow:hidden;position:relative}
-.bar>i{display:block;height:100%;background:var(--accent);border-radius:6px}
+.bar>i{display:block;height:100%;background:var(--mc,var(--accent));border-radius:6px}
 .bar>em{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--muted);opacity:.7}
 .vrow{display:grid;grid-template-columns:92px 1fr 64px;gap:10px;align-items:center;padding:7px 0}
 .stat{background:var(--surface2);border-radius:12px;padding:10px}
@@ -219,8 +219,37 @@ details.hist summary::-webkit-details-marker{display:none}
 .kb .results{padding-bottom:10px}
 .results .section-title{margin-top:14px}
 .sheet-head{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:10px}
-#toast{position:fixed;left:50%;bottom:calc(var(--kb,0px) + 88px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--text);color:var(--bg);padding:10px 14px;border-radius:10px;font-size:14px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s;z-index:30;max-width:90vw;text-align:center}
+#toast{position:fixed;left:50%;bottom:calc(var(--kb,0px) + 88px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#0a352b;color:#f3f7e8;border:2px solid #f7d560;padding:10px 14px;border-radius:10px;font-size:14px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s;z-index:30;max-width:90vw;text-align:center}
 #toast.show{opacity:1}
+.chip.dot::before{content:"";display:inline-block;width:8px;height:8px;border-radius:3px;background:var(--mc);margin-right:6px}
+.mdot{display:inline-block;width:12px;height:12px;border-radius:4px;background:var(--mc);margin-right:8px;vertical-align:-1px}
+.mbar{border-top:6px solid var(--mc)}
+/* ---------- Cream cards on the green background ---------- */
+.card,.sheet{
+  color-scheme:light;
+  --surface:#f7efcd;--surface2:#eae0b6;--line:#d3c795;
+  --text:#143d32;--muted:#4f6355;--accent:#b53b18;--accent-ink:#fff;
+  --up:#17693f;--warn:#a23614;--bad:#a83213;
+  color:var(--text);
+}
+.card input.num,.sheet input.num{background:#0f4a3c;border-color:#0f4a3c;color:#f7d560}
+.card .setrow.done input.num{border-color:var(--stripe2)}
+.card .setrow.warm input.num{color:#b0d5c5}
+.card ::placeholder,.sheet ::placeholder{color:#57614d}
+.card input.num::placeholder,.sheet input.num::placeholder{color:#93c4b1}
+.card .seg button.on,.sheet .seg button.on{background:#0f4a3c;color:#f7d560}
+.card .ex-foot .btn{border-color:var(--line)}
+.card .k-cardio{color:#1d6787}.sheet .k-cardio{color:#1d6787}
+.card .chip.on,.sheet .chip.on{background:#0f4a3c;border-color:#0f4a3c;color:#f7d560}
+.card button.chip.on[style]{background:var(--mc);border-color:var(--mc);color:#0a2a21}
+.card .setrow input.num:focus{outline:3px solid #f7d560;outline-offset:-3px;border-color:#0f4a3c;box-shadow:0 0 0 3px #0f4a3c}
+.card .bar>i,.card .mdot,.sheet .mdot,.card .chip.dot::before,.monkey i{box-shadow:inset 0 0 0 1px rgba(20,61,50,.4)}
+.card .tick:active{background:var(--line)}
+.stats .stat{color:#143d32}
+.stats .stat:nth-child(1){background:#f7d560}
+.stats .stat:nth-child(2){background:#c4421d;color:#fff}
+.stats .stat:nth-child(3){background:#8fd0e8}
+.stats .stat *{color:inherit}
 .empty{text-align:center;color:var(--muted);padding:26px 10px}
 </style>
 </head>
@@ -244,11 +273,13 @@ details.hist summary::-webkit-details-marker{display:none}
    Overload — tracks weights, reps and statistics over time
    All data is stored on this device (localStorage).
    ============================================================ */
-const APP_VERSION = '1.9.1';
+const APP_VERSION = '1.10.0';
 const KEY = 'overload.v1';
 const DAY = 864e5;
 
 const MUSCLES = ['Chest','Back','Shoulders','Biceps','Triceps','Quads','Hamstrings','Glutes','Calves','Abs','Forearms'];
+const MCOLOR = {Chest:'#e8603c',Back:'#8fd0e8',Shoulders:'#f7d560',Biceps:'#f0a63c',Triceps:'#c9b3e6',Quads:'#5b9fd1',Hamstrings:'#ee9fb2',Glutes:'#c79468',Calves:'#79c9b0',Abs:'#b9b7a8',Forearms:'#a9c957'};
+const mc = m=>`--mc:${MCOLOR[m]||'#b9b7a8'}`;
 const EQUIP = ['barbell','dumbbell','machine','cable','bodyweight'];
 const EQUIP_LABEL = {barbell:'Barbell',dumbbell:'Dumbbell',machine:'Machine',cable:'Cable',bodyweight:'Bodyweight'};
 
@@ -591,7 +622,7 @@ function render(){
 
 /* ---------- Train ---------- */
 function needsBackup(){const s=state.settings;return state.sessions.length>0&&(!s.lastBackup||Date.now()-s.lastBackup>(+s.backupDays||7)*DAY);}
-function chipsHtml(ms){return `<div class="chips">${ms.map(m=>`<span class="chip">${esc(m)}</span>`).join('')}</div>`;}
+function chipsHtml(ms){return `<div class="chips">${ms.map(m=>`<span class="chip dot" style="${mc(m)}">${esc(m)}</span>`).join('')}</div>`;}
 const ICON={lift:'<path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12"/>',cardio:'<path d="M12 20S4 15 4 9a4 4 0 0 1 8-1.5A4 4 0 0 1 20 9c0 6-8 11-8 11z"/>',rest:'<path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z"/>',done:'<path d="M5 12.5l4.5 4.5L19 7.5"/>'};
 const icon=(k,c)=>`<svg class="ico k-${c||k}" viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
 function dayOf(sl){return sl.t==='lift'?state.program.days.find(d=>d.id===sl.dayId):null;}
@@ -640,7 +671,7 @@ function renderMonth(){
     c+=`<button class="${k.join(' ')}${ymd(ts)===today?' now':''}" data-act="mon-day" data-ts="${ts}" aria-label="${fmtDate(ts)}${k.includes('L')?', weights':''}${k.includes('C')?', cardio':''}">${i}</button>`;}
   const stat=(a,b,t)=>`<div class="stat"><span class="small muted">${a}</span><b>${b}</b><span class="small muted">${t}</span></div>`, ses=k=>k===1?'session':'sessions';
   return `<div class="card"><div class="row between" style="margin-bottom:12px"><button class="iconbtn" data-act="mo" data-d="-1" aria-label="Previous month">‹</button><b class="dayname">${name}</b><button class="iconbtn" data-act="mo" data-d="1" aria-label="Next month">›</button></div>
-    <div class="mon">${c}</div><div class="monkey"><span><i style="background:var(--accent)"></i>Weights</span><span><i style="background:var(--stripe3)"></i>Cardio</span></div></div>
+    <div class="mon">${c}</div><div class="monkey"><span><i style="background:#f7d560"></i>Weights</span><span><i style="background:var(--stripe3)"></i>Cardio</span></div></div>
     <div class="stats">${stat('Weights',list.length-cardio,ses(list.length-cardio))}${stat('Cardio',cardio,ses(cardio))}${stat(prev.toLocaleDateString('en-AU',{month:'long'}),last,'in total')}</div>
     <div class="small muted" style="text-align:center">Tap a day to open it.</div>${ui.mo?'<button class="btn block" data-act="mo-now">Back to this month</button>':''}`;
 }
@@ -803,7 +834,7 @@ function openNext(a,after=-1){
 function progressHtml(a){
   const n=a.entries.length, d=a.entries.filter(entDone).length;
   return `<div class="wtop"><span class="dayname">${esc(a.dayName)}</span><span class="small muted">${n?(d===n?'All done':`${d} of ${n} exercises done`):''}</span></div>
-    <div class="prog" aria-hidden="true">${a.entries.map(e=>`<i style="--f:${Math.round(e.sets.filter(s=>s.done).length/(e.sets.length||1)*100)}%"></i>`).join('')}</div>${d?`<div class="donelist">${a.entries.map((e,i)=>entDone(e)?`<button class="${e.open?'open':''}" data-act="ent-toggle" data-ei="${i}" aria-expanded="${!!e.open}" aria-label="${esc(getEx(e.exId).name)}, done. Tap to ${e.open?'close':'open'}."><b>✓</b><span>${esc(getEx(e.exId).name)}</span></button>`:'').join('')}</div>`:''}`;
+    <div class="prog" aria-hidden="true">${a.entries.map(e=>`<i style="${mc(getEx(e.exId).muscle)};--f:${Math.round(e.sets.filter(s=>s.done).length/(e.sets.length||1)*100)}%"></i>`).join('')}</div>${d?`<div class="donelist">${a.entries.map((e,i)=>entDone(e)?`<button class="${e.open?'open':''}" style="${mc(getEx(e.exId).muscle)}" data-act="ent-toggle" data-ei="${i}" aria-expanded="${!!e.open}" aria-label="${esc(getEx(e.exId).name)}, done. Tap to ${e.open?'close':'open'}."><b>✓</b><span>${esc(getEx(e.exId).name)}</span></button>`:'').join('')}</div>`:''}`;
 }
 /* Bring an exercise to just below the pinned status area */
 function scrollToEntry(i){
@@ -817,7 +848,7 @@ function lineCard(e,ei){
   if(entDone(e)) return `<div id="ent-${ei}" hidden></div>`;
   const done=e.sets.filter(s=>s.done&&!s.warm), work=e.sets.filter(s=>!s.warm), p=state.progress[e.exId];
   const txt=done.length?fmtSets({sets:done.map(s=>s.reps),weights:done.map(s=>+s.w)})+`, ${done.length} of ${work.length} sets`:`${work.length} set${work.length===1?'':'s'}${p?', '+fmtPlan(p):''}`;
-  return `<button class="card exline" id="ent-${ei}" data-act="ent-toggle" data-ei="${ei}" aria-expanded="false"><span class="mark">${ei+1}</span>
+  return `<button class="card exline" style="${mc(getEx(e.exId).muscle)}" id="ent-${ei}" data-act="ent-toggle" data-ei="${ei}" aria-expanded="false"><span class="mark">${ei+1}</span>
     <span class="grow"><b>${esc(getEx(e.exId).name)}</b><span class="small muted" style="display:block">${txt}</span></span><span class="fold">▾</span></button>`;
 }
 /* When the last set is ticked: fold the exercise away and open the next one */
@@ -836,7 +867,7 @@ function entryCard(e,ei){
   const ed=!!ui.edit, ex=getEx(e.exId), last=ed?null:lastPerf(e.exId);
   const work=e.sets.filter(s=>!s.warm), doneN=work.filter(s=>s.done).length;
   let wn=0;
-  return `<div class="card ex" id="ent-${ei}">
+  return `<div class="card ex mbar" style="${mc(ex.muscle)}" id="ent-${ei}">
     <div class="row between${ed?'':' exhead'}"${ed?'':` data-act="ent-toggle" data-ei="${ei}"`}><div class="grow"><div class="exname">${esc(ex.name)}</div>
       <div class="small muted">${esc(ex.muscle)} · ${ed?`${work.length} working set${work.length===1?'':'s'}`:`${work.length} × ${e.repMin}–${e.repMax} reps · ${doneN}/${work.length} done`}</div></div>${e.oneOff&&!ed?'<span class="status hold">Extra</span>':''}${ed?'':'<span class="fold">▴</span>'}</div>
     ${ed?'':last?`<div class="lastline">Last ${fmtDate(last.date)}: <b>${fmtSets(last)}</b></div>${last.note?`<div class="note-prev">“${esc(last.note)}”</div>`:''}`
@@ -910,7 +941,7 @@ function pickerList(){
       +`<button class="btn block" data-act="new-custom">+ Create “${esc(q)}”</button>`;
   }
   if(P.filter==='day') list=list.filter(e=>P.muscles.includes(e.muscle));
-  return MUSCLES.map(m=>[m,list.filter(e=>e.muscle===m)]).filter(g=>g[1].length).map(([m,es])=>`<div class="section-title">${esc(m)}</div>`+es.map(row).join('')).join('')
+  return MUSCLES.map(m=>[m,list.filter(e=>e.muscle===m)]).filter(g=>g[1].length).map(([m,es])=>`<div class="section-title"><i class="mdot" style="${mc(m)}"></i>${esc(m)}</div>`+es.map(row).join('')).join('')
     +`<button class="btn block" data-act="new-custom">+ Create custom exercise</button>`;
 }
 function pickExercise(id){
@@ -1015,7 +1046,7 @@ function renderDayEdit(){
   let h=`<button class="btn sm ghost" data-act="back-program" style="margin-bottom:8px">‹ All days</button>
     <div class="card"><label class="field"><span>Day name</span><input data-dayname value="${esc(d.name)}"></label>
     <div class="small muted">Muscle groups trained this day</div>
-    <div class="chips">${MUSCLES.map(m=>`<button class="chip${d.muscles.includes(m)?' on':''}" data-act="toggle-muscle" data-m="${m}">${m}</button>`).join('')}</div></div>
+    <div class="chips">${MUSCLES.map(m=>`<button class="chip${d.muscles.includes(m)?' on':''}" style="${mc(m)}" data-act="toggle-muscle" data-m="${m}">${m}</button>`).join('')}</div></div>
     <div class="section-title">Exercises</div>${vis.length>1?'<div class="small muted" style="margin:-4px 4px 8px">Drag the handle to change the order. Tap an exercise to edit it.</div>':''}<div class="card sortlist" id="sortlist">`;
   if(!vis.length) h+=`<div class="empty small">No exercises. Add some below.</div>`;
   vis.forEach(([it,j],k)=>{
@@ -1098,7 +1129,7 @@ function renderLifts(){
   let h=`<div class="chips" style="margin:0 0 6px">${['All',...present].map(m=>`<button class="chip${m===sel?' on':''}" data-act="stat-m" data-m="${m}">${m}</button>`).join('')}</div>`;
   for(const mu of (sel==='All'?present:[sel])){
     const list=ids.filter(id=>muscleOf(id)===mu).sort((a,b)=>getEx(a).name.localeCompare(getEx(b).name));
-    h+=`<div class="section-title">${esc(mu)} <span>· ${list.length}</span></div><div class="card" style="padding:4px 14px">`+list.map(id=>{
+    h+=`<div class="section-title"><i class="mdot" style="${mc(mu)}"></i>${esc(mu)} <span>· ${list.length}</span></div><div class="card" style="padding:4px 14px">`+list.map(id=>{
       const hist=exHistory(id),pb=exStats(hist),spark=sparkline(hist.slice(-10).map(x=>x.weight));
       return `<div class="li tap" data-act="lift-open" data-id="${esc(id)}"><div class="grow"><b>${esc(getEx(id).name)}</b>
         <div class="small muted">${hist.length} session${hist.length===1?'':'s'}</div></div>
@@ -1134,7 +1165,7 @@ function renderLift(id){
       ${chart(pts,hi)}<div class="small muted" style="margin-top:6px">${m==='volume'?'Volume = weight × reps, added up over your working sets.':'Heaviest working set each session.'}${hi>=0?' Ringed point = all-time best.':''} Tap or slide along the graph to see each session.</div>`;
   }
   return `<button class="btn sm ghost" data-act="lift-back" style="margin-bottom:8px">‹ All exercises</button>
-    <div class="card"><div class="row between"><div class="grow"><div class="exname">${esc(ex.name)}</div><div class="small muted">${esc(ex.muscle)} · ${EQUIP_LABEL[ex.equipment]||''}</div></div>
+    <div class="card mbar" style="${mc(ex.muscle)}"><div class="row between"><div class="grow"><div class="exname">${esc(ex.name)}</div><div class="small muted">${esc(ex.muscle)} · ${EQUIP_LABEL[ex.equipment]||''}</div></div>
       <div class="right"><b class="maxw" style="font-size:24px">${fmtW(pb.hw.w)} kg</b><div class="small muted">max weight</div></div></div>
       <div class="small muted" style="margin-top:6px">Set on ${fmtDateY(pb.hw.date)} for ${pb.hw.reps} rep${pb.hw.reps===1?'':'s'}</div></div>
     <div class="section-title">Progress</div><div class="card">
@@ -1181,7 +1212,7 @@ function renderPRs(){
   const ids=Object.keys(best).sort((a,b)=>getEx(a).name.localeCompare(getEx(b).name));
   let h=`<div class="section-title">Max weight</div><div class="card" style="padding:4px 14px">`+ids.map(id=>{
     const b=best[id];
-    return `<div class="li tap" data-act="lift-open" data-id="${esc(id)}"><div class="grow"><b>${esc(getEx(id).name)}</b><div class="small muted">${fmtDateY(b.date)}</div></div><b class="maxw">${fmtW(b.w)} kg</b></div>`;
+    return `<div class="li tap" data-act="lift-open" data-id="${esc(id)}"><div class="grow"><b><i class="mdot" style="${mc(getEx(id).muscle)}"></i>${esc(getEx(id).name)}</b><div class="small muted">${fmtDateY(b.date)}</div></div><b class="maxw">${fmtW(b.w)} kg</b></div>`;
   }).join('')+`</div><div class="section-title">New max history</div>`;
   if(!events.length) return h+`<div class="card empty small">Each time you beat a max weight, it will be listed here.</div>`;
   return h+`<div class="card" style="padding:4px 14px">`+events.slice(0,60).map(ev=>`<div class="li"><div class="grow"><b>${esc(getEx(ev.exId).name)}</b><div class="small muted">${fmtW(ev.prev)} kg to ${fmtW(ev.w)} kg</div></div><span class="small muted">${fmtDate(ev.date)}</span></div>`).join('')+`</div>`;
@@ -1201,7 +1232,7 @@ function renderVolume(){
     <div style="text-align:center"><b>${label}</b><div class="small muted">${fmtDate(ws)} – ${fmtDate(we-DAY)} · ${total} working sets</div></div>
     <button class="iconbtn" data-act="vol-nav" data-d="-1"${ui.volOff===0?' disabled':''} aria-label="Next week">›</button></div>
     <div style="margin-top:12px">`+MUSCLES.map(m=>{const n=cur[m]||0,p=prev[m]||0;
-      return `<div class="vrow"><span class="small">${m}</span><div class="bar"><i style="width:${n/max*100}%"></i><em style="left:${10/max*100}%"></em></div><span class="small right"><b>${n}</b> <span class="muted">(${p})</span></span></div>`;}).join('')+
+      return `<div class="vrow" style="${mc(m)}"><span class="small">${m}</span><div class="bar"><i style="width:${n/max*100}%"></i><em style="left:${10/max*100}%"></em></div><span class="small right"><b>${n}</b> <span class="muted">(${p})</span></span></div>`;}).join('')+
     `</div><div class="small muted" style="margin-top:8px">Sets per muscle (previous week in brackets). The marker shows 10 sets — a common minimum weekly target per muscle for growth.</div></div>`;
 }
 function renderHistory(){
@@ -1240,7 +1271,7 @@ function libList(){
     ${e.custom?`<button class="btn sm ghost danger" data-act="lib-del" data-id="${esc(e.id)}">Delete</button>`:''}
     <button class="btn sm" data-act="lib-toggle" data-id="${esc(e.id)}">${hidden?'Show':'Hide'}</button></div>`;};
   if(q){const l=searchEx(allEx(),q);return l.map(row).join('')||`<div class="small muted" style="padding:14px 2px">No exercises match “${esc(q)}”.</div>`;}
-  return MUSCLES.map(m=>{const es=allEx().filter(e=>e.muscle===m);return es.length?`<div class="section-title">${m}</div>`+es.map(row).join(''):'';}).join('');
+  return MUSCLES.map(m=>{const es=allEx().filter(e=>e.muscle===m);return es.length?`<div class="section-title"><i class="mdot" style="${mc(m)}"></i>${m}</div>`+es.map(row).join(''):'';}).join('');
 }
 function fillLib(){const l=$('#libList'),y=l.scrollTop;l.innerHTML=libList();l.scrollTop=y;}
 
