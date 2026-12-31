@@ -118,6 +118,20 @@ input.num::placeholder{font-family:Karla,system-ui,sans-serif;font-weight:600}
 .li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--line)}
 .li:last-child{border-bottom:0}
 .li.tap{cursor:pointer}
+/* drag to reorder */
+.sortlist{padding:0;position:relative}
+.drow{display:flex;align-items:center;gap:6px;padding:0 14px 0 0;border-bottom:1px solid var(--line);background:var(--surface)}
+.drow:first-child{border-radius:var(--radius) var(--radius) 0 0}
+.drow:last-child{border-bottom:0;border-radius:0 0 var(--radius) var(--radius)}
+.drow .grow{padding:12px 0;cursor:pointer}
+.grip{appearance:none;background:none;border:0;color:var(--muted);width:48px;align-self:stretch;min-height:60px;display:grid;place-items:center;flex:none;cursor:grab;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.grip svg{width:22px;height:22px;pointer-events:none}
+.dragging .drow{transition:transform .16s ease}
+.dragging{-webkit-user-select:none;user-select:none}
+.dragging .drow.held{position:relative;z-index:4;background:var(--surface2);border-radius:var(--radius);border-bottom-color:transparent;box-shadow:0 0 0 2px var(--accent),0 10px 22px rgba(4,26,20,.45);transition:none}
+.dragging .drow.held .grip{color:var(--accent);cursor:grabbing}
+.dragging .drow.held.drop{transition:transform .16s ease}
+@media (prefers-reduced-motion:reduce){.dragging .drow,.dragging .drow.held.drop{transition:none}}
 .iconbtn{background:var(--surface2);border:1px solid var(--line);color:var(--text);border-radius:9px;width:36px;height:36px;font-size:16px;display:inline-flex;align-items:center;justify-content:center;cursor:pointer;flex:none}
 .iconbtn:disabled{opacity:.3}
 .pick{display:flex;width:100%;justify-content:space-between;align-items:center;gap:8px;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);color:var(--text);font:inherit;padding:12px 2px;cursor:pointer}
@@ -169,7 +183,7 @@ details.hist summary::-webkit-details-marker{display:none}
    Overload — tracks weights, reps and statistics over time
    All data is stored on this device (localStorage).
    ============================================================ */
-const APP_VERSION = '1.6.1';
+const APP_VERSION = '1.7.0';
 const KEY = 'overload.v1';
 const DAY = 864e5;
 
@@ -798,6 +812,53 @@ function renderProgram(){
     <div class="section-title">Split</div><div class="card"><div class="row between"><div class="dayname">${esc(P.name)}</div><button class="btn sm" data-act="change-split">Change split</button></div></div>`;
   return h;
 }
+/* Move the exercise at visible position `from` to `to`. Hidden exercises keep their places. */
+function moveItem(from,to){
+  const d=curDay(), vis=d.items.filter(x=>!x.hidden);
+  vis.splice(to,0,vis.splice(from,1)[0]);
+  d.items=d.items.map(x=>x.hidden?x:vis.shift()); save(); render();
+}
+let drag=null;
+function dragStart(ev,grip){
+  const row=grip.closest('.drow'), list=row.parentNode, rows=[...list.querySelectorAll('.drow')];
+  if(drag||rows.length<2||ev.button) return;
+  ev.preventDefault();
+  const pos=rows.map(r=>{const b=r.getBoundingClientRect();return {top:b.top+scrollY,h:b.height};}), from=rows.indexOf(row);
+  drag={id:ev.pointerId,list,rows,pos,row,from,to:from,y:ev.clientY,startY:ev.clientY+scrollY};
+  try{grip.setPointerCapture(ev.pointerId);}catch(e){}
+  list.classList.add('dragging'); row.classList.add('held');
+  if(navigator.vibrate) navigator.vibrate(12);
+  dragMove(); drag.raf=requestAnimationFrame(dragScroll);
+}
+function dragMove(){
+  const {rows,pos,row,from,y,startY}=drag, n=rows.length, me=pos[from];
+  const min=pos[0].top-me.top, max=pos[n-1].top+pos[n-1].h-me.top-me.h;
+  const dy=Math.min(max,Math.max(min,y+scrollY-startY)), top=me.top+dy;
+  let to=from;
+  for(let i=from+1;i<n;i++) if(top+me.h>pos[i].top+pos[i].h/2) to=i;
+  for(let i=from-1;i>=0;i--) if(top<pos[i].top+pos[i].h/2) to=i;
+  drag.to=to; row.style.transform=`translateY(${dy}px) scale(1.02)`;
+  rows.forEach((r,i)=>{if(i!==from) r.style.transform=i>from&&i<=to?`translateY(${-me.h}px)`:i<from&&i>=to?`translateY(${me.h}px)`:'';});
+}
+/* Scroll the page when the finger is near the top or bottom edge */
+function dragScroll(){
+  if(!drag||drag.done) return;
+  const top=$('header').offsetHeight+60, bot=innerHeight-$('#nav').offsetHeight-60, y=drag.y, was=scrollY;
+  const v=y<top?-(top-y)/6:y>bot?(y-bot)/6:0;
+  if(v){scrollBy(0,Math.max(-12,Math.min(12,v)));if(scrollY!==was)dragMove();}
+  drag.raf=requestAnimationFrame(dragScroll);
+}
+function dragEnd(keep){
+  const d=drag; if(!d||d.done) return;
+  d.done=true; cancelAnimationFrame(d.raf);
+  if(!keep){d.to=d.from;d.rows.forEach(r=>{if(r!==d.row)r.style.transform='';});}
+  const a=d.pos[d.from], b=d.pos[d.to], dy=d.to>d.from?b.top+b.h-a.h-a.top:b.top-a.top;
+  d.row.classList.add('drop'); d.row.style.transform=`translateY(${dy}px)`;
+  setTimeout(()=>{drag=null; if(!d.list.isConnected) return;
+    if(d.to!==d.from) moveItem(d.from,d.to);
+    else{d.list.classList.remove('dragging');d.row.classList.remove('held','drop');d.rows.forEach(r=>r.style.transform='');}
+  },170);
+}
 function curDay(){return state.program.days[ui.dayEdit.i];}
 function renderDayEdit(){
   const d=state.program.days[ui.dayEdit.i];
@@ -807,15 +868,15 @@ function renderDayEdit(){
     <div class="card"><label class="field"><span>Day name</span><input data-dayname value="${esc(d.name)}"></label>
     <div class="small muted">Muscle groups trained this day</div>
     <div class="chips">${MUSCLES.map(m=>`<button class="chip${d.muscles.includes(m)?' on':''}" data-act="toggle-muscle" data-m="${m}">${m}</button>`).join('')}</div></div>
-    <div class="section-title">Exercises</div><div class="card" style="padding:4px 14px">`;
+    <div class="section-title">Exercises</div>${vis.length>1?'<div class="small muted" style="margin:-4px 4px 8px">Drag the handle to change the order. Tap an exercise to edit it.</div>':''}<div class="card sortlist" id="sortlist">`;
   if(!vis.length) h+=`<div class="empty small">No exercises. Add some below.</div>`;
   vis.forEach(([it,j],k)=>{
     const p=state.progress[it.exId];
-    h+=`<div class="li"><div class="grow tap" data-act="item-edit" data-j="${j}" style="cursor:pointer"><b>${esc(getEx(it.exId).name)}</b>
+    const name=esc(getEx(it.exId).name);
+    h+=`<div class="drow" data-j="${j}"><button class="grip" data-grip aria-label="Move ${name}, position ${k+1} of ${vis.length}. Use the up and down arrow keys."><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.8"/><circle cx="15" cy="6" r="1.8"/><circle cx="9" cy="12" r="1.8"/><circle cx="15" cy="12" r="1.8"/><circle cx="9" cy="18" r="1.8"/><circle cx="15" cy="18" r="1.8"/></svg></button>
+      <div class="grow" data-act="item-edit" data-j="${j}"><b>${name}</b>
       <div class="small muted">${it.sets} × ${it.repMin}–${it.repMax} · ${p?fmtPlan(p):'no weight yet'}</div></div>
-      <button class="iconbtn" data-act="item-move" data-j="${j}" data-dir="-1"${k===0?' disabled':''} aria-label="Move up">↑</button>
-      <button class="iconbtn" data-act="item-move" data-j="${j}" data-dir="1"${k===vis.length-1?' disabled':''} aria-label="Move down">↓</button>
-      <button class="iconbtn" data-act="item-hide" data-j="${j}" aria-label="Hide">⦸</button></div>`;
+      <button class="btn sm" data-act="item-hide" data-j="${j}" aria-label="Hide ${name}">Hide</button></div>`;
   });
   h+=`</div><button class="btn primary block" data-act="day-add-ex">+ Add exercise</button>`;
   if(hid.length){
@@ -1148,9 +1209,6 @@ const A={
     save();render();},
   'day-add-ex':()=>{const d=curDay();openPicker('day',d.muscles,d.items.filter(x=>!x.hidden).map(x=>x.exId));},
   'item-edit':t=>openItemEdit(+t.dataset.j),
-  'item-move':t=>{const d=curDay(),j=+t.dataset.j,dir=+t.dataset.dir;
-    let k=j+dir;while(k>=0&&k<d.items.length&&d.items[k].hidden)k+=dir;if(k<0||k>=d.items.length)return;
-    [d.items[j],d.items[k]]=[d.items[k],d.items[j]];save();render();},
   'item-hide':t=>{curDay().items[+t.dataset.j].hidden=true;closeModal();save();render();},
   'item-show':t=>{curDay().items[+t.dataset.j].hidden=false;save();render();},
   'item-save':()=>{const it=curDay().items[ui.itemIdx];
@@ -1211,6 +1269,17 @@ function adjW(ei,dir){
 document.addEventListener('click',ev=>{
   const t=ev.target.closest('[data-act]'); if(!t||t.disabled) return;
   const f=A[t.dataset.act]; if(f){ev.preventDefault();f(t,ev);}
+});
+document.addEventListener('pointerdown',ev=>{const g=ev.target.closest('[data-grip]');if(g)dragStart(ev,g);});
+document.addEventListener('pointermove',ev=>{if(drag&&!drag.done&&ev.pointerId===drag.id){drag.y=ev.clientY;dragMove();}});
+document.addEventListener('pointerup',ev=>{if(drag&&ev.pointerId===drag.id)dragEnd(true);});
+document.addEventListener('pointercancel',ev=>{if(drag&&ev.pointerId===drag.id)dragEnd(false);});
+document.addEventListener('contextmenu',ev=>{if(ev.target.closest('[data-grip]'))ev.preventDefault();});
+document.addEventListener('keydown',ev=>{
+  const g=ev.target.closest&&ev.target.closest('[data-grip]'), dir={ArrowUp:-1,ArrowDown:1}[ev.key];
+  if(!g||!dir||drag) return; ev.preventDefault();
+  const all=[...document.querySelectorAll('[data-grip]')], i=all.indexOf(g), to=i+dir;
+  if(to<0||to>=all.length) return; moveItem(i,to); document.querySelectorAll('[data-grip]')[to].focus();
 });
 document.addEventListener('input',ev=>{
   const t=ev.target,d=t.dataset;

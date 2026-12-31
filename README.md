@@ -74,6 +74,6 @@ Clearing Chrome's site data, or uninstalling the app, deletes your history. Keep
 
 ## Updating the app later
 
-1. In `sw.js`, change the version, e.g. `overload-v1.6.1`, to a new number (e.g. `overload-v1.6.2`).
+1. In `sw.js`, change the version, e.g. `overload-v1.7.0`, to a new number (e.g. `overload-v1.7.1`).
 2. Upload the changed files to the repo (same **Add file → Upload files** page) and commit.
 3. Open the app on your phone, close it, and open it again to get the new version. Your data is unaffected.
