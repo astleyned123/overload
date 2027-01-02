@@ -130,6 +130,13 @@ input[data-w],input[data-reps]{caret-color:transparent}
 .mon .now{box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--stripe2)}
 .monkey{display:flex;gap:16px;margin-top:12px;font-size:13px;color:var(--muted)}
 .monkey i{display:inline-block;width:12px;height:12px;border-radius:4px;margin-right:6px;vertical-align:-1px}
+/* day summary */
+.dsum{background:var(--surface2);border-radius:12px;padding:12px;margin-bottom:10px}
+.dlist{margin-top:10px;border-top:1px solid var(--line);padding-top:6px}
+.dlist>div{display:flex;align-items:center;font-size:14.5px;padding:4px 0;gap:4px}
+.dlist .mdot{flex:none}
+.dmax{background:#f7d560;color:#143d32;font-size:12px;font-weight:700;border-radius:6px;padding:2px 7px;margin-right:6px;white-space:nowrap}
+.sheet .k-lift{color:#143d32}
 /* graph */
 .chartbox{position:relative}
 .chartbox svg{touch-action:pan-y;cursor:pointer;border-radius:8px}
@@ -302,7 +309,7 @@ html{touch-action:pan-y pinch-zoom}
    Overload — tracks weights, reps and statistics over time
    All data is stored on this device (localStorage).
    ============================================================ */
-const APP_VERSION = '1.13.2';
+const APP_VERSION = '1.14.0';
 const KEY = 'overload.v1';
 const DAY = 864e5;
 
@@ -807,7 +814,7 @@ function renderMonth(){
   return `<div class="card"><div class="row between" style="margin-bottom:12px"><button class="iconbtn" data-act="mo" data-d="-1" aria-label="Previous month">‹</button><b class="dayname">${name}</b><button class="iconbtn" data-act="mo" data-d="1" aria-label="Next month">›</button></div>
     <div class="mon">${c}</div><div class="monkey"><span><i style="background:#f7d560"></i>Weights</span><span><i style="background:var(--stripe3)"></i>Cardio</span></div></div>
     <div class="stats montot">${stat('Weights',list.length-cardio,ses(list.length-cardio))}${stat('Cardio',cardio,ses(cardio))}${stat(prev.toLocaleDateString('en-AU',{month:'long'}),last,'in total')}</div>
-    <div class="small muted" style="text-align:center">Tap a day to open it.</div>${ui.mo?'<button class="btn block" data-act="mo-now">Back to this month</button>':''}`;
+    <div class="small muted" style="text-align:center">Tap a day for a summary.</div>${ui.mo?'<button class="btn block" data-act="mo-now">Back to this month</button>':''}`;
 }
 function dayDetail(d){
   const wd=WD[wdIdx(d.ts)], day=dayOf(d.sl), when=d.today?'Today':wd;
@@ -866,6 +873,27 @@ function openCardio(ts,s){
     <button class="btn primary block" data-act="cardio-save">${s?'Save changes':'Save cardio'}</button>`);
 }
 function cardioChips(){return CARDIO.map(a=>`<button class="chip${a===ui.cardio.activity?' on':''}" data-act="cardio-act" data-a="${a}">${a}</button>`).join('');}
+
+/* ---------- Day summary (month view) ---------- */
+function openDay(ts,step){
+  // Stepping between days: keep the panel at least as tall so the arrows don't move, and keep the calendar behind on the same month
+  const h=step?$('#sheet').getBoundingClientRect().height:0, at=new Date(ts), now=new Date(), mo=(at.getFullYear()-now.getFullYear())*12+at.getMonth()-now.getMonth();
+  if(mo!==ui.mo){ui.mo=mo;render();}
+  const d=dayInfo(ts), k=ymd(ts), best={}; prScan().events.forEach(e=>{if(ymd(e.date)===k)best[e.exId]=true;});
+  const date=new Date(ts).toLocaleDateString('en-AU',{weekday:'long',day:'numeric',month:'long'});
+  const lift=s=>{const n=s.entries.reduce((a,e)=>a+e.sets.length,0), ms=(s.end||0)-s.date, x=s.entries.length;
+    return `<div class="dsum"><div class="row between"><div class="row" style="gap:10px">${icon('lift')}<div><div class="dayname">${esc(s.dayName)}</div><div class="small muted">${x} exercise${x===1?'':'s'}, ${n} set${n===1?'':'s'}${ms>=6e4&&ms<6*36e5?`, ${mins(ms)}`:''}</div></div></div><button class="btn sm" data-act="sess-edit" data-id="${esc(s.id)}">Edit</button></div>
+      <div class="dlist">${s.entries.map(e=>`<div style="${mc(getEx(e.exId).muscle)}"><i class="mdot"></i><span class="grow">${esc(getEx(e.exId).name)}</span>${best[e.exId]?'<span class="dmax">New max</span>':''}<b>${e.sets.length?fmtW(e.weight)+' kg':'Warm-up'}</b></div>`).join('')}</div>${s.note?`<div class="note-prev" style="margin-top:8px">“${esc(s.note)}”</div>`:''}</div>`;};
+  const card=s=>`<div class="dsum"><div class="row between"><div class="row" style="gap:10px">${icon('cardio')}<div><div class="dayname">${esc(s.activity)}</div><div class="small muted">Cardio, ${s.mins} min</div></div></div><button class="btn sm" data-act="sess-edit" data-id="${esc(s.id)}">Edit</button></div>${s.note?`<div class="note-prev" style="margin-top:6px">“${esc(s.note)}”</div>`:''}</div>`;
+  let b=d.logged.map(s=>isCardio(s)?card(s):lift(s)).join('');
+  if(!b){
+    const day=dayOf(d.sl), chg=d.past?'':`<button class="btn" data-act="chg" data-ts="${ts}">Change</button>`;
+    b=`<div class="dsum"><div class="row" style="gap:10px">${icon(d.sl.t)}<div><div class="dayname">${esc(slotName(d.sl))}</div><div class="small muted">${d.sl.t==='rest'?(d.past?'Nothing logged.':'Nothing planned.'):d.missed?'Planned, but not logged.':d.past?'Nothing logged.':'Planned.'}</div></div></div>${day?chipsHtml(day.muscles):''}
+      ${d.today?`<div class="btnrow">${chg}${d.sl.t==='lift'?`<button class="btn primary" data-act="start" data-i="${state.program.days.indexOf(day)}">Start workout</button>`:d.sl.t==='cardio'?`<button class="btn primary" data-act="cardio" data-ts="${ts}">Log cardio</button>`:''}</div>`:chg?`<div class="btnrow">${chg}</div>`:''}</div>`;
+  }
+  openModal(`<div class="row between" style="margin-bottom:12px"><button class="iconbtn" data-act="mon-day" data-ts="${addDays(ts,-1)}" aria-label="Day before">‹</button><b>${date}</b><button class="iconbtn" data-act="mon-day" data-ts="${addDays(ts,1)}" aria-label="Day after">›</button></div>${b}<button class="btn block ghost" data-act="close-modal">Close</button>`);
+  if(h) $('#sheet').style.minHeight=h+'px';
+}
 
 /* ---------- Edit a past workout ----------
    Works on a copy (ui.edit). Nothing in the history changes until Save. */
@@ -1535,7 +1563,7 @@ document.addEventListener('focusin',ev=>{if(padBox(ev.target))padOpen(ev.target)
 document.addEventListener('focusout',()=>setTimeout(()=>{if(pad&&!padBox(document.activeElement))padClose();},0));
 
 /* ---------- Modal / toast ---------- */
-function openModal(html,full){$('#sheet').classList.toggle('full',!!full);$('#sheet').innerHTML=html;$('#modal').hidden=false;$('#sheet').scrollTop=0;fitKeyboard();}
+function openModal(html,full){$('#sheet').style.minHeight='';$('#sheet').classList.toggle('full',!!full);$('#sheet').innerHTML=html;$('#modal').hidden=false;$('#sheet').scrollTop=0;fitKeyboard();}
 /* The on-screen keyboard covers the page without resizing it, so keep pop-ups inside the part still showing */
 function fitKeyboard(){
   const vv=window.visualViewport, root=document.documentElement; if(!vv) return;
@@ -1554,11 +1582,11 @@ function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.add('show'
 /* ---------- Actions ---------- */
 const A={
   nav:t=>goTab(t.dataset.tab),
-  start:t=>{startSession(+t.dataset.i);render();window.scrollTo(0,0);},
+  start:t=>{closeModal();startSession(+t.dataset.i);render();window.scrollTo(0,0);},
   cal:t=>{ui.cal=t.dataset.k;ui.mo=0;render();},
   mo:t=>{ui.mo+=+t.dataset.d;render();},
   'mo-now':()=>{ui.mo=0;render();},
-  'mon-day':t=>{const ts=+t.dataset.ts;ui.cal='week';ui.sel=ts;ui.wk=Math.round((weekStart(ts)-weekStart(Date.now()))/(7*DAY));render();window.scrollTo(0,0);},
+  'mon-day':t=>openDay(+t.dataset.ts,!!t.closest('#sheet')),
   wk:t=>{ui.wk+=+t.dataset.d;ui.sel=null;render();},
   'wk-today':()=>{ui.wk=0;ui.sel=null;render();window.scrollTo(0,0);},
   'sel-day':t=>{ui.sel=+t.dataset.ts;render();window.scrollTo(0,0);},
